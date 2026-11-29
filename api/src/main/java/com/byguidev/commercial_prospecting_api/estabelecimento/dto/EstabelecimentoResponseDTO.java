@@ -1,6 +1,8 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.dto;
 
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Contato;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Endereco;
 
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -59,27 +61,41 @@ public record EstabelecimentoResponseDTO(
                 e.getDataInicioAtividade(),
                 e.getCnaeFiscalPrincipal(),
                 separarCnaes(e.getCnaeFiscalSecundaria()),
-                new EnderecoDTO(
-                        e.getTipoLogradouro(),
-                        e.getLogradouro(),
-                        e.getNumero(),
-                        e.getComplemento(),
-                        e.getBairro(),
-                        e.getCep(),
-                        e.getUf(),
-                        e.getMunicipio(),
-                        e.getPais(),
-                        e.getNomeCidadeExterior()
-                ),
-                new ContatoDTO(
-                        e.getDdd1(),
-                        e.getTelefone1(),
-                        e.getDdd2(),
-                        e.getTelefone2(),
-                        e.getDddFax(),
-                        e.getFax(),
-                        e.getCorreioEletronico()
-                )
+                toEnderecoDTO(e.getEndereco()),
+                toContatoDTO(e.getContato())
+        );
+    }
+
+    private static EnderecoDTO toEnderecoDTO(Endereco end) {
+        if (end == null) {
+            return null;
+        }
+        return new EnderecoDTO(
+                end.getTipoLogradouro(),
+                end.getLogradouro(),
+                end.getNumero(),
+                end.getComplemento(),
+                end.getBairro(),
+                end.getCep(),
+                end.getUf(),
+                end.getMunicipio(),
+                end.getPais(),
+                end.getNomeCidadeExterior()
+        );
+    }
+
+    private static ContatoDTO toContatoDTO(Contato c) {
+        if (c == null) {
+            return null;
+        }
+        return new ContatoDTO(
+                c.getDdd1(),
+                c.getTelefone1(),
+                c.getDdd2(),
+                c.getTelefone2(),
+                c.getDddFax(),
+                c.getFax(),
+                c.getCorreioEletronico()
         );
     }
 
