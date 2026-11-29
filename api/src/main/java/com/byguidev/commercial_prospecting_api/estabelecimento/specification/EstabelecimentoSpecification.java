@@ -54,14 +54,14 @@ public class EstabelecimentoSpecification {
     private static Specification<Estabelecimento> ufIgual(String uf) {
         return (root, query, cb) -> {
             if (uf == null || uf.isBlank()) return null;
-            return cb.equal(root.get("uf"), uf.trim().toUpperCase());
+            return cb.equal(root.get("endereco").get("uf"), uf.trim().toUpperCase());
         };
     }
 
     private static Specification<Estabelecimento> municipioIgual(String municipio) {
         return (root, query, cb) -> {
             if (municipio == null || municipio.isBlank()) return null;
-            return cb.equal(root.get("municipio"), municipio);
+            return cb.equal(root.get("endereco").get("municipio"), municipio);
         };
     }
 
