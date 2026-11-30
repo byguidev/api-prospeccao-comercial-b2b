@@ -44,7 +44,14 @@ public record EstabelecimentoFiltroRequest(
     OpcaoSN opcaoSimples,
 
     @Pattern(regexp = "\\d{4}", message = "natureza jurídica deve ter 4 dígitos")
-    String naturezaJuridica
+    String naturezaJuridica,
+
+    @Min(value = 1, message = "size deve ser >= 1")
+    @Max(value = 100, message = "size deve ser <= 100")
+    Integer size,
+
+    @Min(value = 0, message = "page deve ser >= 0")
+    Integer page
 ) {
     public EstabelecimentoFiltroRequest {
         // exceção: sem situação informada, busca só os ativos
