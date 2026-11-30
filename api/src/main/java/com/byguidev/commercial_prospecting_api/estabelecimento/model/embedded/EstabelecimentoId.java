@@ -26,6 +26,7 @@ public class EstabelecimentoId implements Serializable {
     @Column(name="cnpj_dv",length=2)
     private String cnpjDv;
 
+    // cnpj completo no formato 12345678/0001-95
     @Override
     public String toString() {
         return cnpjBasico+"/"+cnpjOrdem+"-"+cnpjDv;

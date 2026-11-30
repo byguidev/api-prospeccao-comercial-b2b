@@ -18,6 +18,7 @@ public class Simples {
     @Column(name="cnpj_basico",length=8)
     private String cnpjBasico;
 
+    // o cnpj_basico é ao mesmo tempo a chave primária e a chave estrangeira para empresa
     @OneToOne(fetch=FetchType.LAZY)
     @MapsId
     @JoinColumn(name="cnpj_basico")

@@ -19,6 +19,7 @@ public class Empresa {
     @Column(length = 2)
     private PorteEmpresa porteEmpresa;
 
+    // lado inverso da relação: a chave fica na tabela simples
     @OneToOne(mappedBy="empresa")
     private Simples simples;
 

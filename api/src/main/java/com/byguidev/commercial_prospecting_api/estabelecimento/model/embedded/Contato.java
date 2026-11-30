@@ -9,6 +9,7 @@ import lombok.Setter;
 @Setter
 @Embeddable
 public class Contato {
+    // nomes das colunas explícitos: o padrão do spring geraria ddd1, telefone1 etc. sem o underline
     @Column(name = "ddd_1")
     private String ddd1;
     @Column(name = "telefone_1")

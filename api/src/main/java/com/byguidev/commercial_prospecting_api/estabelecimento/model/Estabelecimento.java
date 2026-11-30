@@ -18,8 +18,10 @@ import java.time.LocalDate;
 @Setter
 
 public class Estabelecimento {
+    // chave composta: cnpj básico + ordem + dv
     @EmbeddedId
     private EstabelecimentoId id;
+    // o cnpj_basico da chave também é a chave estrangeira para empresa
     @ManyToOne(fetch=FetchType.LAZY)
     @MapsId("cnpjBasico")
     @JoinColumn(name="cnpj_basico")
@@ -39,6 +41,7 @@ public class Estabelecimento {
     private LocalDate dataSituacaoEspecial;
     private LocalDate dataInicioAtividade;
     private String cnaeFiscalPrincipal;
+    // vários cnaes numa string só, separados por vírgula
     @Column(columnDefinition = "text")
     private String cnaeFiscalSecundaria;
 }

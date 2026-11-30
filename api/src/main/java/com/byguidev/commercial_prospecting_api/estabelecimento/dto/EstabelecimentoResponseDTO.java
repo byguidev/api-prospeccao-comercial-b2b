@@ -48,6 +48,7 @@ public record EstabelecimentoResponseDTO(
     ) {
     }
 
+    // monta o dto a partir da entidade; enums viram o código e o id vira o cnpj formatado
     public EstabelecimentoResponseDTO(Estabelecimento e) {
         this(
                 e.getId().toString(),
@@ -99,6 +100,7 @@ public record EstabelecimentoResponseDTO(
         );
     }
 
+    // a coluna guarda os cnaes separados por vírgula; aqui viram uma lista
     private static List<String> separarCnaes(String cnaes) {
         if (cnaes == null || cnaes.isBlank()) {
             return List.of();
