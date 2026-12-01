@@ -71,12 +71,12 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
   1. Valida os parâmetros.
   2. Busca os estabelecimentos que atendem a todos os filtros informados.
   3. Ordena por CNPJ e pagina.
-- **Saída:** página de resultados, com o tamanho aplicado e a indicação de que existe próxima página (sem o total de resultados, para evitar uma contagem sobre dezenas de milhões de linhas). Cada item traz o CNPJ completo, a razão social, o nome fantasia, o CNAE principal, o município e a UF, o porte, a situação cadastral e os contatos.
+- **Saída:** página de resultados, com o tamanho aplicado e a indicação de que existe próxima página (sem o total de resultados, para evitar uma contagem sobre dezenas de milhões de linhas). Cada item traz o CNPJ completo, a razão social, o nome fantasia, o CNAE principal, o município (código e nome) e a UF, o porte, a situação cadastral e os contatos.
 - **Tratamento de erros e exceções:**
   - Parâmetro inválido (UF inexistente, CNAE malformado, intervalo de datas ou de capital social invertido, página negativa): a API responde `400` com o campo problemático.
   - Tamanho de página acima do máximo configurado: a API limita ao máximo e informa na resposta o tamanho aplicado.
   - Nenhum estabelecimento atende aos filtros: a resposta é uma lista vazia, sem erro.
-- **Regras de negócio:** RN01.1 a RN01.8.
+- **Regras de negócio:** RN01.1 a RN01.9.
 - **Requisitos relacionados:** RF05 (mesmos filtros), RF04 (origem dos valores dos filtros), RNF01, RNF02, RNF03.
 
 #### RF02. Consultar empresa por CNPJ

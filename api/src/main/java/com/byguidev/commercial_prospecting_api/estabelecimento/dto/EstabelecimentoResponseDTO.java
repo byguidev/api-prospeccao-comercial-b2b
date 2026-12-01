@@ -57,6 +57,7 @@ public record EstabelecimentoResponseDTO(
             String cep,
             String uf,
             String municipio,
+            String nomeMunicipio,
             String pais,
             String nomeCidadeExterior
     ) {
@@ -75,7 +76,8 @@ public record EstabelecimentoResponseDTO(
 
     // monta o dto a partir da entidade; enums viram o código e o id vira o cnpj formatado.
     // campo nulo no banco vira null na resposta, para uma linha incompleta não derrubar a busca inteira.
-    public EstabelecimentoResponseDTO(Estabelecimento e) {
+    // o nome do município vem de fora porque a entidade guarda só o código.
+    public EstabelecimentoResponseDTO(Estabelecimento e, String nomeMunicipio) {
         this(
                 e.getId() == null ? null : e.getId().toString(),
                 codigo(e.getIdentificadorMatrizFilial()),
@@ -88,7 +90,7 @@ public record EstabelecimentoResponseDTO(
                 e.getDataInicioAtividade(),
                 e.getCnaeFiscalPrincipal(),
                 separarCnaes(e.getCnaeFiscalSecundaria()),
-                toEnderecoDTO(e.getEndereco()),
+                toEnderecoDTO(e.getEndereco(), nomeMunicipio),
                 toContatoDTO(e.getContato()),
                 toEmpresaDTO(e.getEmpresa())
         );
@@ -124,7 +126,7 @@ public record EstabelecimentoResponseDTO(
         );
     }
 
-    private static EnderecoDTO toEnderecoDTO(Endereco end) {
+    private static EnderecoDTO toEnderecoDTO(Endereco end, String nomeMunicipio) {
         if (end == null) {
             return null;
         }
@@ -137,6 +139,7 @@ public record EstabelecimentoResponseDTO(
                 end.getCep(),
                 end.getUf(),
                 end.getMunicipio(),
+                nomeMunicipio,
                 end.getPais(),
                 end.getNomeCidadeExterior()
         );

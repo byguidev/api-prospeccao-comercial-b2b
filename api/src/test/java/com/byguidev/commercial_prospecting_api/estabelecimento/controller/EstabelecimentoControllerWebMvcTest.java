@@ -7,6 +7,7 @@ import com.byguidev.commercial_prospecting_api.estabelecimento.dto.Estabelecimen
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.constant.MatrizFilial;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.constant.SituacaoCadastral;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Endereco;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.EstabelecimentoId;
 import com.byguidev.commercial_prospecting_api.estabelecimento.service.EstabelecimentoService;
 import com.byguidev.commercial_prospecting_api.simples.model.constant.OpcaoSN;
@@ -138,9 +139,13 @@ class EstabelecimentoControllerWebMvcTest {
         e.setIdentificadorMatrizFilial(MatrizFilial.MATRIZ);
         e.setSituacaoCadastral(SituacaoCadastral.ATIVA);
         e.setNomeFantasia("ACME");
+        var endereco = new Endereco();
+        endereco.setUf("SP");
+        endereco.setMunicipio("7107");
+        e.setEndereco(endereco);
         e.setCnaeFiscalSecundaria("6202300,6203100");
         when(service.buscarEstabelecimentos(any(), any()))
-                .thenReturn(new SliceImpl<>(List.of(new EstabelecimentoResponseDTO(e)), PageRequest.of(1, 20), true));
+                .thenReturn(new SliceImpl<>(List.of(new EstabelecimentoResponseDTO(e, "SAO PAULO")), PageRequest.of(1, 20), true));
 
         mvc.perform(get(URL).param("page", "1"))
                 .andExpect(status().isOk())
@@ -152,6 +157,9 @@ class EstabelecimentoControllerWebMvcTest {
                 .andExpect(jsonPath("$.conteudo[0].identificadorMatrizFilial").value("1"))
                 .andExpect(jsonPath("$.conteudo[0].situacaoCadastral").value("02"))
                 .andExpect(jsonPath("$.conteudo[0].nomeFantasia").value("ACME"))
+                .andExpect(jsonPath("$.conteudo[0].endereco.uf").value("SP"))
+                .andExpect(jsonPath("$.conteudo[0].endereco.municipio").value("7107"))
+                .andExpect(jsonPath("$.conteudo[0].endereco.nomeMunicipio").value("SAO PAULO"))
                 .andExpect(jsonPath("$.conteudo[0].cnaeFiscalSecundaria[1]").value("6203100"));
     }
 

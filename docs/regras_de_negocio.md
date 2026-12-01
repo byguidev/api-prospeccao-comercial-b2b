@@ -8,7 +8,7 @@ As regras são numeradas como `RNxx.y`, em que `xx` é o número do requisito fu
 
 | Grupo | Requisito funcional | Regras |
 |---|---|---|
-| Consulta | RF01. Buscar empresas por critérios | RN01.1 a RN01.8 |
+| Consulta | RF01. Buscar empresas por critérios | RN01.1 a RN01.9 |
 | Consulta | RF02. Consultar empresa por CNPJ | RN02.1 a RN02.4 |
 | Consulta | RF03. Listar sócios de uma empresa | RN03.1 a RN03.4 |
 | Consulta | RF04. Consultar tabelas de códigos | RN04.1 a RN04.3 |
@@ -29,9 +29,10 @@ As regras são numeradas como `RNxx.y`, em que `xx` é o número do requisito fu
 - **RN01.3.** Sem filtro de matriz ou filial, a busca traz os dois tipos.
 - **RN01.4.** Cada estabelecimento é um resultado. Uma empresa com 50 filiais aparece 50 vezes, e o filtro de matriz ou filial serve para restringir quando for o caso.
 - **RN01.5.** O CNPJ completo é a junção de CNPJ básico, ordem e dígito verificador.
-- **RN01.6.** O CNAE secundário é um campo com vários códigos separados por vírgula, e o filtro considera todos.
+- **RN01.6.** O CNAE secundário é um campo com vários códigos separados por vírgula. Informados vários CNAEs secundários, basta o estabelecimento ter um deles (ou), e não todos.
 - **RN01.7.** A ordenação é sempre por CNPJ, para a paginação não repetir nem perder itens, e não pode ser alterada pelo cliente.
 - **RN01.8.** Toda listagem é paginada, e o tamanho máximo de página é configurável (RNF02). A resposta não traz o total de resultados, só se há próxima página.
+- **RN01.9.** O filtro de município é feito pelo código, e cada resultado traz o código e o nome do município. Código ausente da tabela de municípios sai sem nome.
 
 ### RF02. Consultar empresa por CNPJ
 

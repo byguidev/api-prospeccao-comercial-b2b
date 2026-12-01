@@ -91,7 +91,7 @@ class EstabelecimentoResponseDTOTest {
                 "12.345.678/0001-95", "1", "ACME", "02",
                 LocalDate.of(2005, 3, 1), "00", "ESPECIAL", LocalDate.of(2006, 4, 1), LocalDate.of(2005, 3, 2),
                 "6201501", List.of("6202300", "6203100"),
-                new EnderecoDTO("RUA", "DAS FLORES", "10", "SALA 2", "CENTRO", "01001000", "SP", "7107", "105", "LISBOA"),
+                new EnderecoDTO("RUA", "DAS FLORES", "10", "SALA 2", "CENTRO", "01001000", "SP", "7107", "SAO PAULO", "105", "LISBOA"),
                 new ContatoDTO("11", "12345678", "21", "87654321", "31", "11112222", "contato@acme.com"),
                 new EmpresaDTO("01",
                         new SimplesDTO("S", LocalDate.of(2018, 1, 1), LocalDate.of(2020, 1, 1),
@@ -99,7 +99,15 @@ class EstabelecimentoResponseDTOTest {
                         "ACME LTDA", "2062", "49", 10000.0, "UNIAO")
         );
 
-        assertEquals(esperado, new EstabelecimentoResponseDTO(estabelecimentoCompleto()));
+        assertEquals(esperado, new EstabelecimentoResponseDTO(estabelecimentoCompleto(), "SAO PAULO"));
+    }
+
+    @Test
+    void semNomeDoMunicipioMantemOCodigoESaiSemNome() {
+        var endereco = new EstabelecimentoResponseDTO(estabelecimentoCompleto(), null).endereco();
+
+        assertEquals("7107", endereco.municipio());
+        assertNull(endereco.nomeMunicipio());
     }
 
     @Test
@@ -107,7 +115,7 @@ class EstabelecimentoResponseDTOTest {
         var e = estabelecimentoCompleto();
         e.setCnaeFiscalSecundaria("6201501, 6202300,,6203100");
 
-        assertEquals(List.of("6201501", "6202300", "6203100"), new EstabelecimentoResponseDTO(e).cnaeFiscalSecundaria());
+        assertEquals(List.of("6201501", "6202300", "6203100"), new EstabelecimentoResponseDTO(e, null).cnaeFiscalSecundaria());
     }
 
     @ParameterizedTest
@@ -117,7 +125,7 @@ class EstabelecimentoResponseDTOTest {
         var e = estabelecimentoCompleto();
         e.setCnaeFiscalSecundaria(cnaes);
 
-        assertEquals(List.of(), new EstabelecimentoResponseDTO(e).cnaeFiscalSecundaria());
+        assertEquals(List.of(), new EstabelecimentoResponseDTO(e, null).cnaeFiscalSecundaria());
     }
 
     @Test
@@ -125,7 +133,7 @@ class EstabelecimentoResponseDTOTest {
         var e = estabelecimentoCompleto();
         e.getEmpresa().setSimples(null);
 
-        assertNull(new EstabelecimentoResponseDTO(e).empresa().simples());
+        assertNull(new EstabelecimentoResponseDTO(e, null).empresa().simples());
     }
 
     @Test
@@ -135,7 +143,7 @@ class EstabelecimentoResponseDTOTest {
         e.getEmpresa().getSimples().setOpcaoSimples(null);
         e.getEmpresa().getSimples().setOpcaoMei(null);
 
-        var empresa = new EstabelecimentoResponseDTO(e).empresa();
+        var empresa = new EstabelecimentoResponseDTO(e, null).empresa();
         assertNull(empresa.porteEmpresa());
         assertNull(empresa.simples().opcaoSimples());
         assertNull(empresa.simples().opcaoMei());
@@ -148,7 +156,7 @@ class EstabelecimentoResponseDTOTest {
         e.setEndereco(null);
         e.setContato(null);
 
-        var dto = new EstabelecimentoResponseDTO(e);
+        var dto = new EstabelecimentoResponseDTO(e, null);
         assertNull(dto.empresa());
         assertNull(dto.endereco());
         assertNull(dto.contato());
@@ -162,7 +170,7 @@ class EstabelecimentoResponseDTOTest {
         e.setSituacaoCadastral(null);
         e.setIdentificadorMatrizFilial(null);
 
-        var dto = new EstabelecimentoResponseDTO(e);
+        var dto = new EstabelecimentoResponseDTO(e, null);
         assertNull(dto.cnpj());
         assertNull(dto.situacaoCadastral());
         assertNull(dto.identificadorMatrizFilial());
