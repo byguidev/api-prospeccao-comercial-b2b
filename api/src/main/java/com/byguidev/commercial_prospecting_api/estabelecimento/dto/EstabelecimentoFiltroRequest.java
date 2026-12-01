@@ -19,7 +19,11 @@ public record EstabelecimentoFiltroRequest(
     @Size(max = 10, message = "máximo de 10 cnaes secundários")
     List<String> cnaeFiscalSecundaria,
 
-    @Pattern(regexp = "(?i)[a-z]{2}", message = "uf deve ter 2 letras")
+    // as 27 ufs mais EX (exterior), que a receita usa para estabelecimentos fora do país
+    @Pattern(
+        regexp = "(?i)AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO|EX",
+        message = "uf inexistente"
+    )
     String uf,
 
     @Pattern(regexp = "\\d{4}", message = "município deve ter 4 dígitos")
@@ -44,17 +48,22 @@ public record EstabelecimentoFiltroRequest(
     OpcaoSN opcaoSimples,
 
     @Pattern(regexp = "\\d{4}", message = "natureza jurídica deve ter 4 dígitos")
-    String naturezaJuridica,
-
-    @Min(value = 1, message = "size deve ser >= 1")
-    @Max(value = 100, message = "size deve ser <= 100")
-    Integer size,
-
-    @Min(value = 0, message = "page deve ser >= 0")
-    Integer page
+    String naturezaJuridica
 ) {
     public EstabelecimentoFiltroRequest {
         // exceção: sem situação informada, busca só os ativos
         if (situacaoCadastral == null) situacaoCadastral = SituacaoCadastral.ATIVA;
+    }
+
+    // os intervalos só são conferidos quando os dois extremos foram informados
+    @AssertTrue(message = "capitalSocialAte deve ser maior ou igual a capitalSocialDe")
+    public boolean isCapitalSocialValido() {
+        return capitalSocialDe == null || capitalSocialAte == null || capitalSocialDe <= capitalSocialAte;
+    }
+
+    @AssertTrue(message = "dataInicioAtividadeAte deve ser igual ou posterior a dataInicioAtividadeDe")
+    public boolean isDataInicioAtividadeValida() {
+        return dataInicioAtividadeDe == null || dataInicioAtividadeAte == null
+                || !dataInicioAtividadeDe.isAfter(dataInicioAtividadeAte);
     }
 }
