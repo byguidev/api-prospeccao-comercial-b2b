@@ -33,6 +33,7 @@ data/
 └── scripts/
     ├── atualizar_receita.py          # atualização automática: verifica, baixa, trata e (opcional) carrega no banco (CLI)
     ├── carregar_banco.py             # carga no PostgreSQL: esvazia e recarrega a cada dump novo (CLI)
+    ├── indices.sql                   # índices e estatísticas das buscas da API; a carga o aplica sozinha
     ├── process_receita.py            # tratamento de uma competência já baixada (CLI)
     ├── rf_download.py                # listagem e download do compartilhamento da Receita
     ├── rf_source.py                  # leitura dos ZIPs (sem extrair) e identificação das tabelas
@@ -79,7 +80,14 @@ O estado fica no próprio banco, em duas tabelas de controle criadas automaticam
 | Sem controle, mas as contagens já são iguais às do relatório (carga manual anterior) | Adota como concluída, sem recarregar |
 | `--force` | `TRUNCATE` e carga completa |
 
-Ordem: tabelas de apoio, `empresas`, depois `estabelecimentos`, `socios` e `simples` (chaves estrangeiras para `empresas`). **Registros órfãos:** a Receita publica, raramente, linhas de `simples` cujo `cnpj_basico` não existe em `empresas` (a chave estrangeira as recusaria). Depois do `COPY` e antes de recriar as chaves, a carga as remove, registra o aviso no log (quantidade e amostra dos `cnpj_basico`) e soma o total em `carga_descartes`; a conferência com o relatório conta esses descartes, então não acusa divergência. Ao final, a contagem de cada tabela é comparada com o `relatorio_processamento.json` (divergência = erro) e roda `ANALYZE`. Execuções parciais (`--tables`/`--limit`) nunca carregam o banco.
+Ordem: tabelas de apoio, `empresas`, depois `estabelecimentos`, `socios` e `simples` (chaves estrangeiras para `empresas`). **Registros órfãos:** a Receita publica, raramente, linhas de `simples` cujo `cnpj_basico` não existe em `empresas` (a chave estrangeira as recusaria). Depois do `COPY` e antes de recriar as chaves, a carga as remove, registra o aviso no log (quantidade e amostra dos `cnpj_basico`) e soma o total em `carga_descartes`; a conferência com o relatório conta esses descartes, então não acusa divergência. Ao final, a contagem de cada tabela é comparada com o `relatorio_processamento.json` (divergência = erro), a carga aplica o `indices.sql` (parágrafo abaixo) e roda `ANALYZE`. Execuções parciais (`--tables`/`--limit`) nunca carregam o banco.
+
+**Índices de busca (`scripts/indices.sql`):** índices e estatísticas que a API usa para sustentar as buscas na base completa, com meta de 2 segundos (RNF01) (UF, CNAE principal e secundário, município, situação, data de início, porte, natureza, capital social, Simples e MEI, mais um índice composto `cnae + uf + situação`). A carga aplica o script depois de recriar as chaves e antes do `ANALYZE`, e também quando não há nada a carregar (banco já carregado ou adotado), então um banco novo recebe os índices sem passo manual. O script é idempotente (`IF NOT EXISTS`): num banco que já os tem, não muda nada. Pontos de atenção:
+
+- O `CREATE EXTENSION pg_trgm` (índice do CNAE secundário) exige um usuário com permissão para criar extensões. Se o script falhar, os dados já carregados são mantidos e a carga fica incompleta: corrija e rode de novo, que só os índices são reaplicados.
+- Na primeira carga de um banco novo, criar os índices soma vários minutos (em 74 milhões de estabelecimentos, só o índice composto levou 3 minutos; os demais não foram cronometrados). O `ANALYZE` de `estabelecimentos` leva cerca de 4 minutos, por causa do alvo alto das estatísticas estendidas.
+- As tabelas grandes perdem e recriam os índices a cada carga, inclusive estes (a definição fica em `carga_objetos`).
+- Para aplicar à mão: `psql -h localhost -U postgres -d prospeccao -f data/scripts/indices.sql` e, depois, `ANALYZE estabelecimentos, empresas, simples`.
 
 **Durante a carga a API vê tabelas vazias ou incompletas** (esvaziar e recarregar tem essa janela; leva horas). As tabelas precisam existir: suba a API uma vez (`ddl-auto=update`).
 
@@ -231,3 +239,5 @@ COPY socios (cnpj_basico, identificador_socio, nome_socio_razao_social, cpf_cnpj
 ```
 
 Listar as colunas também protege as outras tabelas: o Hibernate não cria as colunas na ordem dos campos da entidade, e o `COPY` sem lista de colunas segue a ordem física da tabela.
+
+Depois de uma carga manual, aplique `scripts/indices.sql` e rode `ANALYZE` (veja "Índices de busca" acima). Se rodar `carregar_banco.py` em seguida, ele adota a carga e aplica o script sozinho.
