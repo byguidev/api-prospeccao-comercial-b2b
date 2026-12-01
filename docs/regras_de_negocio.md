@@ -24,14 +24,14 @@ As regras são numeradas como `RNxx.y`, em que `xx` é o número do requisito fu
 
 ### RF01. Buscar empresas por critérios
 
-- **RN01.1.** Todos os filtros são opcionais e se combinam (a busca traz só os estabelecimentos que atendem a todos os informados). Os filtros disponíveis são: atividade econômica (CNAE principal ou secundário), UF, município, situação cadastral, matriz ou filial, porte, faixa de capital social, período de início da atividade, optante do Simples ou do MEI, natureza jurídica e presença de e-mail ou telefone.
+- **RN01.1.** Todos os filtros são opcionais e se combinam (a busca traz só os estabelecimentos que atendem a todos os informados). Os filtros disponíveis são: atividade econômica (CNAE principal ou secundário), UF, município, situação cadastral, matriz ou filial, porte, faixa de capital social, período de início da atividade, optante do Simples ou do MEI, natureza jurídica.
 - **RN01.2.** Sem filtro de situação cadastral, a busca traz só estabelecimentos ativos. Quem quiser outras situações precisa pedi-las.
 - **RN01.3.** Sem filtro de matriz ou filial, a busca traz os dois tipos.
 - **RN01.4.** Cada estabelecimento é um resultado. Uma empresa com 50 filiais aparece 50 vezes, e o filtro de matriz ou filial serve para restringir quando for o caso.
 - **RN01.5.** O CNPJ completo é a junção de CNPJ básico, ordem e dígito verificador.
 - **RN01.6.** O CNAE secundário é um campo com vários códigos separados por vírgula, e o filtro considera todos.
-- **RN01.7.** A ordenação é por CNPJ, para a paginação não repetir nem perder itens.
-- **RN01.8.** Toda listagem é paginada, e o tamanho máximo de página é configurável (RNF02).
+- **RN01.7.** A ordenação é sempre por CNPJ, para a paginação não repetir nem perder itens, e não pode ser alterada pelo cliente.
+- **RN01.8.** Toda listagem é paginada, e o tamanho máximo de página é configurável (RNF02). A resposta não traz o total de resultados, só se há próxima página.
 
 ### RF02. Consultar empresa por CNPJ
 

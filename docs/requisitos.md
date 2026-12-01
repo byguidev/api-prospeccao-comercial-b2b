@@ -33,7 +33,7 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 
 | Código | Requisito | Ator principal | Situação |
 |---|---|---|---|
-| RF01 | Buscar empresas por critérios | Usuário comercial, sistema integrador | Pendente |
+| RF01 | Buscar empresas por critérios | Usuário comercial, sistema integrador | Implementado |
 | RF02 | Consultar empresa por CNPJ | Usuário comercial, sistema integrador | Pendente |
 | RF03 | Listar sócios de uma empresa | Usuário comercial, sistema integrador | Pendente |
 | RF04 | Consultar tabelas de códigos | Usuário comercial, sistema integrador | Pendente |
@@ -66,14 +66,14 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 
 - **Ator:** usuário comercial, sistema integrador.
 - **Necessidade:** quem prospecta precisa montar um perfil de cliente (setor, localização, porte, situação etc.) e obter a lista de empresas que o atendem, sem precisar conhecer o CNPJ de antemão. É a funcionalidade central da API.
-- **Entradas:** filtros opcionais (atividade econômica, UF, município, situação cadastral, matriz ou filial, porte, faixa de capital social, período de início da atividade, optante do Simples ou do MEI, natureza jurídica, presença de e-mail ou telefone), página e tamanho da página.
+- **Entradas:** filtros opcionais (atividade econômica, UF, município, situação cadastral, matriz ou filial, porte, faixa de capital social, período de início da atividade, optante do Simples ou do MEI, natureza jurídica), página e tamanho da página.
 - **Processamento:**
   1. Valida os parâmetros.
   2. Busca os estabelecimentos que atendem a todos os filtros informados.
   3. Ordena por CNPJ e pagina.
-- **Saída:** página de resultados com o total de resultados. Cada item traz o CNPJ completo, a razão social, o nome fantasia, o CNAE principal, o município e a UF, o porte, a situação cadastral e os contatos.
+- **Saída:** página de resultados, com o tamanho aplicado e a indicação de que existe próxima página (sem o total de resultados, para evitar uma contagem sobre dezenas de milhões de linhas). Cada item traz o CNPJ completo, a razão social, o nome fantasia, o CNAE principal, o município e a UF, o porte, a situação cadastral e os contatos.
 - **Tratamento de erros e exceções:**
-  - Parâmetro inválido (UF inexistente, CNAE malformado, intervalo de datas invertido, página negativa): a API responde `400` com o campo problemático.
+  - Parâmetro inválido (UF inexistente, CNAE malformado, intervalo de datas ou de capital social invertido, página negativa): a API responde `400` com o campo problemático.
   - Tamanho de página acima do máximo configurado: a API limita ao máximo e informa na resposta o tamanho aplicado.
   - Nenhum estabelecimento atende aos filtros: a resposta é uma lista vazia, sem erro.
 - **Regras de negócio:** RN01.1 a RN01.8.
