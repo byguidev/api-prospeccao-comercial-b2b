@@ -158,7 +158,7 @@ class EstabelecimentoControllerWebMvcTest {
                 .andExpect(jsonPath("$.conteudo[0].situacaoCadastral").value("02"))
                 .andExpect(jsonPath("$.conteudo[0].nomeFantasia").value("ACME"))
                 .andExpect(jsonPath("$.conteudo[0].endereco.uf").value("SP"))
-                .andExpect(jsonPath("$.conteudo[0].endereco.municipio").value("7107"))
+                .andExpect(jsonPath("$.conteudo[0].endereco.codigoMunicipio").value("7107"))
                 .andExpect(jsonPath("$.conteudo[0].endereco.nomeMunicipio").value("SAO PAULO"))
                 .andExpect(jsonPath("$.conteudo[0].cnaeFiscalSecundaria[1]").value("6203100"));
     }

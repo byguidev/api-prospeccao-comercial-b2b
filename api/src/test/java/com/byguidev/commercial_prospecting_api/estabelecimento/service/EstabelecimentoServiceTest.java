@@ -157,7 +157,7 @@ class EstabelecimentoServiceTest {
         assertEquals(List.of("SAO PAULO", "CAMPINAS", "SAO PAULO"),
                 fatia.getContent().stream().map(d -> d.endereco().nomeMunicipio()).toList());
         assertEquals(List.of("7107", "3550", "7107"),
-                fatia.getContent().stream().map(d -> d.endereco().municipio()).toList());
+                fatia.getContent().stream().map(d -> d.endereco().codigoMunicipio()).toList());
         verify(municipioRepository).findAllById(List.of("7107", "3550"));
     }
 
@@ -167,7 +167,7 @@ class EstabelecimentoServiceTest {
 
         var endereco = buscarComResultado(estabelecimentoEm("9999")).getContent().getFirst().endereco();
 
-        assertEquals("9999", endereco.municipio());
+        assertEquals("9999", endereco.codigoMunicipio());
         assertNull(endereco.nomeMunicipio());
     }
 
@@ -177,7 +177,7 @@ class EstabelecimentoServiceTest {
 
         var endereco = buscarComResultado(estabelecimentoEm("7107")).getContent().getFirst().endereco();
 
-        assertEquals("7107", endereco.municipio());
+        assertEquals("7107", endereco.codigoMunicipio());
         assertNull(endereco.nomeMunicipio());
     }
 

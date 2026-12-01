@@ -56,7 +56,7 @@ public record EstabelecimentoResponseDTO(
             String bairro,
             String cep,
             String uf,
-            String municipio,
+            String codigoMunicipio,
             String nomeMunicipio,
             String pais,
             String nomeCidadeExterior

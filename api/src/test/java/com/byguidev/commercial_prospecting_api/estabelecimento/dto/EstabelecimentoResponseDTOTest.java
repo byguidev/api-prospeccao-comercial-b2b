@@ -106,7 +106,7 @@ class EstabelecimentoResponseDTOTest {
     void semNomeDoMunicipioMantemOCodigoESaiSemNome() {
         var endereco = new EstabelecimentoResponseDTO(estabelecimentoCompleto(), null).endereco();
 
-        assertEquals("7107", endereco.municipio());
+        assertEquals("7107", endereco.codigoMunicipio());
         assertNull(endereco.nomeMunicipio());
     }
 
