@@ -1,8 +1,10 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.dto;
 
+import com.byguidev.commercial_prospecting_api.empresa.model.Empresa;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Contato;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Endereco;
+import com.byguidev.commercial_prospecting_api.simples.model.Simples;
 
 import java.time.LocalDate;
 import java.util.Arrays;
@@ -21,8 +23,30 @@ public record EstabelecimentoResponseDTO(
         String cnaeFiscalPrincipal,
         List<String> cnaeFiscalSecundaria,
         EnderecoDTO endereco,
-        ContatoDTO contato
+        ContatoDTO contato,
+        EmpresaDTO empresa
 ) {
+    public record EmpresaDTO(
+            String porteEmpresa,
+            SimplesDTO simples,
+            String razaoSocial,
+            String naturezaJuridica,
+            String qualificacaoResponsavel,
+            Double capitalSocial,
+            String enteFederativoResponsavel
+    ) {
+    }
+
+    public record SimplesDTO(
+            String opcaoSimples,
+            LocalDate dataOpcaoSimples,
+            LocalDate dataExclusaoSimples,
+            String opcaoMei,
+            LocalDate dataOpcaoMei,
+            LocalDate dataExclusaoMei
+    ) {
+    }
+
     public record EnderecoDTO(
             String tipoLogradouro,
             String logradouro,
@@ -63,7 +87,38 @@ public record EstabelecimentoResponseDTO(
                 e.getCnaeFiscalPrincipal(),
                 separarCnaes(e.getCnaeFiscalSecundaria()),
                 toEnderecoDTO(e.getEndereco()),
-                toContatoDTO(e.getContato())
+                toContatoDTO(e.getContato()),
+                toEmpresaDTO(e.getEmpresa())
+        );
+    }
+
+    // porte e opções do simples viram o código; simples é nulo quando a empresa não tem registro
+    private static EmpresaDTO toEmpresaDTO(Empresa emp) {
+        if (emp == null) {
+            return null;
+        }
+        return new EmpresaDTO(
+                emp.getPorteEmpresa() == null ? null : emp.getPorteEmpresa().getCodigo(),
+                toSimplesDTO(emp.getSimples()),
+                emp.getRazaoSocial(),
+                emp.getNaturezaJuridica(),
+                emp.getQualificacaoResponsavel(),
+                emp.getCapitalSocial(),
+                emp.getEnteFederativoResponsavel()
+        );
+    }
+
+    private static SimplesDTO toSimplesDTO(Simples s) {
+        if (s == null) {
+            return null;
+        }
+        return new SimplesDTO(
+                s.getOpcaoSimples() == null ? null : s.getOpcaoSimples().getCodigo(),
+                s.getDataOpcaoSimples(),
+                s.getDataExclusaoSimples(),
+                s.getOpcaoMei() == null ? null : s.getOpcaoMei().getCodigo(),
+                s.getDataOpcaoMei(),
+                s.getDataExclusaoMei()
         );
     }
 
