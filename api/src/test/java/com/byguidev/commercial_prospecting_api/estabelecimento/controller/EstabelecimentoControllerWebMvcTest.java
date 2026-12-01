@@ -1,0 +1,241 @@
+package com.byguidev.commercial_prospecting_api.estabelecimento.controller;
+
+import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoRequest;
+import com.byguidev.commercial_prospecting_api.empresa.model.constant.PorteEmpresa;
+import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoFiltroRequest;
+import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.constant.MatrizFilial;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.constant.SituacaoCadastral;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.EstabelecimentoId;
+import com.byguidev.commercial_prospecting_api.estabelecimento.service.EstabelecimentoService;
+import com.byguidev.commercial_prospecting_api.simples.model.constant.OpcaoSN;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.SliceImpl;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+// sobe só a camada web (controller + handler de erros) com o service mockado,
+// para conferir o que os testes sem Spring não alcançam: ligação dos parâmetros da query e o corpo do 400.
+@WebMvcTest(EstabelecimentoController.class)
+class EstabelecimentoControllerWebMvcTest {
+    private static final String URL = "/estabelecimentos";
+
+    @Autowired
+    MockMvc mvc;
+
+    @MockitoBean
+    EstabelecimentoService service;
+
+    @BeforeEach
+    void setUp() {
+        when(service.buscarEstabelecimentos(any(), any())).thenReturn(new SliceImpl<>(List.of()));
+    }
+
+    private EstabelecimentoFiltroRequest filtroRecebido() {
+        var captor = ArgumentCaptor.forClass(EstabelecimentoFiltroRequest.class);
+        verify(service).buscarEstabelecimentos(captor.capture(), any());
+        return captor.getValue();
+    }
+
+    private PaginacaoRequest paginacaoRecebida() {
+        var captor = ArgumentCaptor.forClass(PaginacaoRequest.class);
+        verify(service).buscarEstabelecimentos(any(), captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    void semParametrosBuscaSoAtivosEPaginacaoVazia() throws Exception {
+        mvc.perform(get(URL)).andExpect(status().isOk());
+
+        assertEquals(SituacaoCadastral.ATIVA, filtroRecebido().situacaoCadastral());
+        assertEquals(new PaginacaoRequest(null, null), paginacaoRecebida());
+    }
+
+    @Test
+    void ligaTodosOsFiltrosDaQuery() throws Exception {
+        mvc.perform(get(URL)
+                        .param("porteEmpresa", "MICROEMPRESA")
+                        .param("cnaeFiscalPrincipal", "6201501")
+                        .param("uf", "SP")
+                        .param("municipio", "7107")
+                        .param("situacaoCadastral", "BAIXADA")
+                        .param("matrizFilial", "FILIAL")
+                        .param("capitalSocialDe", "100.5")
+                        .param("capitalSocialAte", "500")
+                        .param("dataInicioAtividadeDe", "2019-01-01")
+                        .param("dataInicioAtividadeAte", "2020-12-31")
+                        .param("opcaoMei", "SIM")
+                        .param("opcaoSimples", "NAO")
+                        .param("naturezaJuridica", "2062")
+                        .param("page", "2")
+                        .param("size", "50"))
+                .andExpect(status().isOk());
+
+        var f = filtroRecebido();
+        assertEquals(PorteEmpresa.MICROEMPRESA, f.porteEmpresa());
+        assertEquals("6201501", f.cnaeFiscalPrincipal());
+        assertEquals("SP", f.uf());
+        assertEquals("7107", f.municipio());
+        assertEquals(SituacaoCadastral.BAIXADA, f.situacaoCadastral());
+        assertEquals(MatrizFilial.FILIAL, f.matrizFilial());
+        assertEquals(100.5, f.capitalSocialDe());
+        assertEquals(500.0, f.capitalSocialAte());
+        assertEquals(LocalDate.of(2019, 1, 1), f.dataInicioAtividadeDe());
+        assertEquals(LocalDate.of(2020, 12, 31), f.dataInicioAtividadeAte());
+        assertEquals(OpcaoSN.SIM, f.opcaoMei());
+        assertEquals(OpcaoSN.NAO, f.opcaoSimples());
+        assertEquals("2062", f.naturezaJuridica());
+        assertEquals(new PaginacaoRequest(2, 50), paginacaoRecebida());
+    }
+
+    @Test
+    void ufEmMinusculasEComEspacosEhNormalizada() throws Exception {
+        mvc.perform(get(URL).param("uf", " sp ")).andExpect(status().isOk());
+
+        assertEquals("SP", filtroRecebido().uf());
+    }
+
+    @Test
+    void cnaesSecundariosSeparadosPorVirgulaViramLista() throws Exception {
+        mvc.perform(get(URL).param("cnaeFiscalSecundaria", "6202300,6203100")).andExpect(status().isOk());
+
+        assertEquals(List.of("6202300", "6203100"), filtroRecebido().cnaeFiscalSecundaria());
+    }
+
+    @Test
+    void cnaesSecundariosComParametroRepetidoViramLista() throws Exception {
+        mvc.perform(get(URL).param("cnaeFiscalSecundaria", "6202300").param("cnaeFiscalSecundaria", "6203100"))
+                .andExpect(status().isOk());
+
+        assertEquals(List.of("6202300", "6203100"), filtroRecebido().cnaeFiscalSecundaria());
+    }
+
+    @Test
+    void respondeComAFatiaEOItemSerializado() throws Exception {
+        var e = new Estabelecimento();
+        e.setId(new EstabelecimentoId("12345678", "0001", "95"));
+        e.setIdentificadorMatrizFilial(MatrizFilial.MATRIZ);
+        e.setSituacaoCadastral(SituacaoCadastral.ATIVA);
+        e.setNomeFantasia("ACME");
+        e.setCnaeFiscalSecundaria("6202300,6203100");
+        when(service.buscarEstabelecimentos(any(), any()))
+                .thenReturn(new SliceImpl<>(List.of(new EstabelecimentoResponseDTO(e)), PageRequest.of(1, 20), true));
+
+        mvc.perform(get(URL).param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.pagina").value(1))
+                .andExpect(jsonPath("$.tamanho").value(20))
+                .andExpect(jsonPath("$.temProxima").value(true))
+                .andExpect(jsonPath("$.conteudo.length()").value(1))
+                .andExpect(jsonPath("$.conteudo[0].cnpj").value("12.345.678/0001-95"))
+                .andExpect(jsonPath("$.conteudo[0].identificadorMatrizFilial").value("1"))
+                .andExpect(jsonPath("$.conteudo[0].situacaoCadastral").value("02"))
+                .andExpect(jsonPath("$.conteudo[0].nomeFantasia").value("ACME"))
+                .andExpect(jsonPath("$.conteudo[0].cnaeFiscalSecundaria[1]").value("6203100"));
+    }
+
+    @Test
+    void nenhumResultadoDevolveListaVaziaSemErro() throws Exception {
+        mvc.perform(get(URL).param("uf", "AC"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.conteudo.length()").value(0))
+                .andExpect(jsonPath("$.temProxima").value(false));
+    }
+
+    // o corpo do 400 é um mapa campo -> mensagem; o service não pode ser chamado
+    @ParameterizedTest(name = "{0}={1} -> campo {2}")
+    @CsvSource({
+            "uf,XX,uf",
+            "cnaeFiscalPrincipal,123,cnaeFiscalPrincipal",
+            "cnaeFiscalSecundaria,6202300;1,'cnaeFiscalSecundaria[1]'",
+            "municipio,12,municipio",
+            "naturezaJuridica,12a4,naturezaJuridica",
+            "capitalSocialDe,0,capitalSocialDe",
+            "capitalSocialAte,-5,capitalSocialAte",
+            "dataInicioAtividadeDe,2999-01-01,dataInicioAtividadeDe",
+            "dataInicioAtividadeAte,2999-01-01,dataInicioAtividadeAte",
+            "page,-1,page",
+            "size,0,size",
+            "porteEmpresa,GIGANTE,porteEmpresa",
+            "situacaoCadastral,XYZ,situacaoCadastral",
+            "opcaoMei,TALVEZ,opcaoMei",
+            "capitalSocialDe,abc,capitalSocialDe",
+            "page,abc,page"
+    })
+    void parametroInvalidoDevolve400ComOCampo(String param, String valor, String campo) throws Exception {
+        var requisicao = get(URL);
+        for (String v : valor.split(";")) {
+            requisicao = requisicao.param(param, v);
+        }
+
+        mvc.perform(requisicao)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$['" + campo + "']").exists());
+
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void capitalSocialInvertidoDevolve400() throws Exception {
+        mvc.perform(get(URL).param("capitalSocialDe", "500").param("capitalSocialAte", "100"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.capitalSocialValido")
+                        .value("capitalSocialAte deve ser maior ou igual a capitalSocialDe"));
+    }
+
+    @Test
+    void datasInvertidasDevolvem400() throws Exception {
+        mvc.perform(get(URL).param("dataInicioAtividadeDe", "2020-01-01").param("dataInicioAtividadeAte", "2019-01-01"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.dataInicioAtividadeValida").exists());
+    }
+
+    @Test
+    void variosErrosDosFiltrosVoltamJuntosNoMesmoCorpo() throws Exception {
+        mvc.perform(get(URL).param("uf", "XX").param("municipio", "1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.uf").value("uf inexistente"))
+                .andExpect(jsonPath("$.municipio").value("município deve ter 4 dígitos"));
+
+        verify(service, never()).buscarEstabelecimentos(any(), any());
+    }
+
+    @Test
+    void variosErrosDaPaginacaoVoltamJuntosNoMesmoCorpo() throws Exception {
+        mvc.perform(get(URL).param("page", "-1").param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.page").value("page deve ser >= 0"))
+                .andExpect(jsonPath("$.size").value("size deve ser >= 1"));
+    }
+
+    // comportamento atual: cada @ModelAttribute é validado em separado e o primeiro que falha encerra a requisição.
+    // então o erro de página só aparece depois que os filtros são corrigidos.
+    @Test
+    void erroNosFiltrosEscondeOErroDaPaginacao() throws Exception {
+        mvc.perform(get(URL).param("uf", "XX").param("page", "-1"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.uf").exists())
+                .andExpect(jsonPath("$.page").doesNotExist());
+    }
+}
