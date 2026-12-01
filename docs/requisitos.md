@@ -40,7 +40,7 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 | RF05 | Exportar resultado de busca em CSV | Usuário comercial | Pendente |
 | RF06 | Atualizar a base com a competência mais recente | Agendador de tarefas | Implementado |
 | RF07 | Tratar os arquivos de uma competência | Administrador | Implementado |
-| RF08 | Carregar os dados tratados no PostgreSQL | Administrador | Pendente |
+| RF08 | Carregar os dados tratados no PostgreSQL | Administrador | Implementado |
 | RF09 | Verificar a situação da base | Administrador | Pendente |
 
 ### Requisitos não funcionais
@@ -187,6 +187,7 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 #### RF08. Carregar os dados tratados no PostgreSQL
 
 - **Ator:** administrador.
+- **Situação:** implementado em `carregar_banco.py`.
 - **Necessidade:** a API só consulta o banco, então os CSVs tratados precisam entrar no PostgreSQL de forma consistente. Uma competência nova substitui a anterior, e a API nunca pode enxergar dados misturados de duas competências.
 - **Pré-condição:** o esquema já existe, criado a partir das entidades JPA.
 - **Entradas:** os CSVs tratados e o `relatorio_processamento.json` de uma competência.
