@@ -26,6 +26,7 @@ import java.util.function.Function;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -47,6 +48,8 @@ class EstabelecimentoServiceTest {
         // o repositório entrega a consulta fluente ao lambda do service, que pede a fatia
         when(repository.findBy(any(Specification.class), any(Function.class)))
                 .thenAnswer(inv -> ((Function) inv.getArgument(1)).apply(consulta));
+        // a consulta pede empresa e simples junto e devolve ela mesma, para seguir encadeando
+        lenient().when(consulta.project(anyCollection())).thenReturn(consulta);
         // lenient: alguns testes trocam a fatia devolvida
         lenient().when(consulta.slice(any(Pageable.class))).thenReturn(new SliceImpl<>(List.of()));
     }
@@ -102,5 +105,12 @@ class EstabelecimentoServiceTest {
         assertEquals("02", fatia.getContent().getFirst().situacaoCadastral());
         assertEquals(0, fatia.getNumber());
         assertTrue(fatia.hasNext());
+    }
+
+    @Test
+    void carregaEmpresaESimplesNaMesmaConsulta() {
+        pageableUsado(new PaginacaoRequest(null, null));
+
+        verify(consulta).project(List.of("empresa", "empresa.simples"));
     }
 }

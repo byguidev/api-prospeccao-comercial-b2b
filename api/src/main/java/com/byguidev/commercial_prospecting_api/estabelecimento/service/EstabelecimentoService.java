@@ -15,11 +15,16 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 @Service
 @RequiredArgsConstructor
 public class EstabelecimentoService {
     // a ordem não é escolhida pelo cliente: o cnpj garante que a paginação não repita nem perca itens
     private static final Sort ORDEM_CNPJ = Sort.by("id.cnpjBasico", "id.cnpjOrdem", "id.cnpjDv");
+
+    // o dto lê a empresa e o simples de cada estabelecimento; trazê-los na mesma consulta evita uma consulta extra por empresa
+    private static final List<String> CARREGADOS_JUNTO = List.of("empresa", "empresa.simples");
 
     private final EstabelecimentoRepository repository;
     private final PaginacaoProperties paginacaoProperties;
@@ -27,7 +32,7 @@ public class EstabelecimentoService {
     public Slice<EstabelecimentoResponseDTO> buscarEstabelecimentos(EstabelecimentoFiltroRequest filtros, PaginacaoRequest paginacao) {
         Specification<Estabelecimento> spec = EstabelecimentoSpecification.comFiltros(filtros);
         Pageable pageable = montarPageable(paginacao);
-        return repository.findBy(spec, q -> q.slice(pageable)).map(EstabelecimentoResponseDTO::new);
+        return repository.findBy(spec, q -> q.project(CARREGADOS_JUNTO).slice(pageable)).map(EstabelecimentoResponseDTO::new);
     }
 
     // tamanho acima do máximo é limitado; o tamanho aplicado aparece no campo tamanho da resposta
