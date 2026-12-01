@@ -31,6 +31,11 @@ a tarefa agendada.
 
 As tabelas precisam existir (a API cria no primeiro start, com ddl-auto=update).
 
+Índices de busca: ``indices.sql`` (ao lado deste script) é aplicado depois de recriar as chaves e antes do ANALYZE, e
+também quando não há nada a carregar. Ele é idempotente: num banco novo cria os índices da API; num banco que já os
+tem (a carga os retirou e recriou) não faz nada. Se criar algo no caminho "nada a fazer", roda o ANALYZE das
+estatísticas de estabelecimentos.
+
 Uso (a partir da raiz do projeto):
     python data/scripts/carregar_banco.py                       # competência mais recente tratada
     python data/scripts/carregar_banco.py --release 2026-11 --force
@@ -77,6 +82,8 @@ ORPHAN_TABLES = ("simples",)
 # Só na sessão que procura órfãos: a junção contra empresas (dezenas de milhões de linhas) cabe melhor em memória.
 ORPHAN_SETTINGS = {"work_mem": "1GB"}
 ORPHAN_SAMPLE = 20  # quantos cnpj_basico descartados aparecem no log
+# Índices e estatísticas das buscas da API. Idempotente (IF NOT EXISTS), por isso pode rodar a cada execução.
+INDICES_SQL = Path(__file__).with_name("indices.sql")
 
 CONTROL_DDL = """
 CREATE TABLE IF NOT EXISTS carga_arquivos (
@@ -319,6 +326,18 @@ COMMIT;""")
     def analisar(self, tabelas: tuple[str, ...]) -> None:
         self._run(f"ANALYZE {', '.join(tabelas)}")
 
+    def aplicar_indices(self, script: Path) -> bool:
+        """Aplica o script de índices (idempotente) e diz se criou algo: índice ou objeto de estatística novo.
+
+        Roda com a memória de manutenção das sessões de restauração: criar um índice em dezenas de milhões de linhas
+        ordena tudo, e o padrão (64 MB) seria lento demais.
+        """
+        contar = ("SELECT (SELECT count(*) FROM pg_indexes WHERE schemaname = 'public')"
+                  " + (SELECT count(*) FROM pg_statistic_ext)")
+        antes = int(self._run(contar))
+        self._run(script.read_text(encoding="utf-8"), settings=RESTORE_SETTINGS)
+        return int(self._run(contar)) != antes
+
 
 # --------------------------------------------------------------------------- fluxo
 
@@ -375,6 +394,8 @@ def carregar(
     banco.verificar()
     if faltam := banco.tabelas_ausentes(LOAD_ORDER):
         raise LoadError(f"tabelas ausentes no banco: {', '.join(faltam)} (suba a API uma vez para criá-las)")
+    if not INDICES_SQL.is_file():  # conferido antes de apagar qualquer coisa
+        raise LoadError(f"script de índices ausente: {INDICES_SQL}")
     banco.garantir_controle()
 
     assinatura = assinatura_de(etags)
@@ -384,11 +405,13 @@ def carregar(
     # Os dois casos em que não há nada a carregar valem mesmo que os CSVs já tenham sido apagados para liberar espaço.
     if mesma_carga and not force and atual.status == "concluida":
         log.info("Banco já carregado com a competência %s; nada a fazer.", competencia)
+        _garantir_indices(banco)
         return "ja_carregada"
     if atual is None and not force and banco.contagens(LOAD_ORDER) == esperado:
         banco.adotar(competencia, assinatura)
         log.info("Banco já tem exatamente os registros da competência %s (carga anterior); registrado como concluído.",
                  competencia)
+        _garantir_indices(banco)
         return "adotada"
 
     arquivos = _planejar(output_dir, report)  # daqui em diante é preciso carregar: os CSVs têm de existir
@@ -431,6 +454,7 @@ def carregar(
         raise LoadError(f"contagens divergentes após a carga ({detalhe})")
 
     _restaurar_objetos(banco, competencia)
+    _aplicar_indices(banco)  # antes do ANALYZE: as estatísticas estendidas também são calculadas nele
     banco.analisar(LOAD_ORDER)
     banco.concluir(competencia)
     log.info("Carga da competência %s concluída em %.0f s.", competencia, time.perf_counter() - inicio)
@@ -475,6 +499,25 @@ def _remover_orfaos(banco, competencia: str) -> None:
         if removidos:
             log.warning("  %s: %d registro(s) órfão(s), sem empresa correspondente, descartado(s) (%.0f s); cnpj_basico: %s%s",
                         tabela, removidos, time.perf_counter() - t0, amostra, ", ..." if removidos > ORPHAN_SAMPLE else "")
+
+
+def _aplicar_indices(banco) -> bool:
+    """Aplica indices.sql. Devolve True se criou algo. Falhar aqui deixa a carga retomável (os dados já estão no banco)."""
+    t0 = time.perf_counter()
+    try:
+        criou = banco.aplicar_indices(INDICES_SQL)
+    except LoadError as exc:
+        raise LoadError(f"falha ao aplicar {INDICES_SQL.name} (os dados foram carregados; corrija e rode de novo): {exc}") from exc
+    log.info("Índices de busca (%s): %s (%.0f s).", INDICES_SQL.name,
+             "criados" if criou else "já existiam", time.perf_counter() - t0)
+    return criou
+
+
+def _garantir_indices(banco) -> None:
+    """Caminho 'nada a carregar': aplica indices.sql e, se criou algo, atualiza as estatísticas de estabelecimentos."""
+    if _aplicar_indices(banco):
+        log.info("Atualizando as estatísticas de estabelecimentos para os índices novos...")
+        banco.analisar(("estabelecimentos",))
 
 
 def _restaurar_objetos(banco, competencia: str) -> None:

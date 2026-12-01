@@ -50,8 +50,10 @@ class FakeBanco:
     """Banco em memória com a mesma interface de Banco; registra o que foi feito."""
 
     def __init__(self, atual=None, contagens=None, ausentes=(), falha_em=None, objetos_pendentes=(), pausa=0.0,
-                 orfaos=None, descartes=None):
+                 orfaos=None, descartes=None, indices_criados=False, indices_falham=False):
         self.eventos: list = []
+        self.indices_criados = indices_criados  # o que aplicar_indices devolve: criou algo?
+        self.indices_falham = indices_falham
         self.orfaos = dict(orfaos or {})  # órfãos por tabela que a carga vai trazer nos CSVs
         self.descartes = dict(descartes or {})
         self.atual = atual
@@ -70,7 +72,13 @@ class FakeBanco:
     def status_atual(self): return self.atual
     def contagens(self, tabelas): return dict(self.tabelas)
     def arquivos_carregados(self, competencia): return set(self.carregados)
-    def analisar(self, tabelas): self.eventos.append("analisar")
+    def analisar(self, tabelas): self.eventos.append(("analisar", tuple(tabelas)))
+
+    def aplicar_indices(self, script):
+        self.eventos.append("indices")
+        if self.indices_falham:
+            raise LoadError("extensão pg_trgm indisponível")
+        return self.indices_criados
 
     def iniciar_carga(self, competencia, assinatura):
         self.eventos.append("truncate")
@@ -159,8 +167,9 @@ class CarregarTest(unittest.TestCase):
         restauros = [i for i, e in enumerate(banco.eventos) if isinstance(e, tuple) and e[0] == "restaurar"]
         self.assertEqual(len(restauros), 5)
         self.assertGreater(min(restauros), ultima)
-        self.assertEqual(banco.eventos[-2:], ["analisar", "concluir"])
-        self.assertLess(max(restauros), banco.indice("analisar"))
+        self.assertEqual(banco.eventos[-2:], [("analisar", LOAD_ORDER), "concluir"])
+        self.assertLess(max(restauros), banco.indice("indices"))
+        self.assertLess(banco.indice("indices"), banco.indice(("analisar", LOAD_ORDER)))
         self.assertEqual(banco.objetos, [])
         self.assertEqual(banco.atual.status, "concluida")
 
@@ -378,6 +387,49 @@ class CarregarTest(unittest.TestCase):
         self.assertNotEqual(banco.atual.status, "concluida")
 
 
+    def test_indexes_are_applied_when_there_is_nothing_to_load(self):
+        # banco novo carregado à mão ou já concluído, mas sem os índices de busca
+        banco = FakeBanco(atual=EstadoCarga(COMPETENCIA, ASSINATURA, "concluida"), contagens=ESPERADO,
+                          indices_criados=True)
+        self.assertEqual(self.run_carga(banco), "ja_carregada")
+        self.assertIn("indices", banco.eventos)
+        self.assertEqual(banco.eventos[-1], ("analisar", ("estabelecimentos",)))  # só o que os índices novos precisam
+        self.assertNotIn("truncate", banco.eventos)
+
+    def test_nothing_to_load_and_indexes_already_there_does_not_analyze(self):
+        banco = FakeBanco(atual=EstadoCarga(COMPETENCIA, ASSINATURA, "concluida"), contagens=ESPERADO)
+        self.run_carga(banco)
+        self.assertIn("indices", banco.eventos)
+        self.assertFalse(any(isinstance(e, tuple) and e[0] == "analisar" for e in banco.eventos))  # ANALYZE é caro
+
+    def test_adopted_load_also_gets_the_indexes(self):
+        banco = FakeBanco(atual=None, contagens=ESPERADO, indices_criados=True)
+        self.assertEqual(self.run_carga(banco), "adotada")
+        self.assertIn("indices", banco.eventos)
+        self.assertEqual(banco.eventos[-1], ("analisar", ("estabelecimentos",)))
+
+    def test_index_failure_keeps_the_load_resumable(self):
+        banco = FakeBanco(indices_falham=True)
+        with self.assertRaisesRegex(LoadError, "os dados foram carregados.*pg_trgm"):
+            self.run_carga(banco)
+        self.assertEqual(banco.tabelas, ESPERADO)  # nada foi desfeito
+        self.assertNotEqual(banco.atual.status, "concluida")
+
+        banco.indices_falham = False  # corrigido: a execução seguinte só aplica os índices, sem recarregar
+        antes = len(banco.eventos)
+        self.assertEqual(self.run_carga(banco), "carregada")
+        self.assertNotIn("truncate", banco.eventos[antes:])
+        self.assertFalse(any(isinstance(e, tuple) and e[0] == "carga" for e in banco.eventos[antes:]))
+        self.assertEqual(banco.atual.status, "concluida")
+
+    def test_missing_index_script_is_caught_before_anything_is_erased(self):
+        banco = FakeBanco()
+        with mock.patch.object(cb, "INDICES_SQL", Path(self._tmp.name) / "nao_existe.sql"):
+            with self.assertRaisesRegex(LoadError, "script de índices ausente"):
+                self.run_carga(banco)
+        self.assertNotIn("truncate", banco.eventos)
+
+
 class PlanTest(unittest.TestCase):
     def test_load_order_covers_all_layouts(self):
         self.assertEqual(set(LOAD_ORDER), set(LAYOUTS))
@@ -516,6 +568,27 @@ class BancoSqlTest(unittest.TestCase):
             cb.os.environ.pop("PGOPTIONS", None)
             self.banco._run("SELECT 1")
         self.assertNotIn("PGOPTIONS", run.call_args.kwargs["env"])  # sem settings, nada é alterado
+
+
+    def test_apply_indexes_runs_the_script_with_big_maintenance_memory_and_reports_creation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            script = Path(tmp) / "indices.sql"
+            script.write_text("CREATE INDEX IF NOT EXISTS idx_x ON t (c);\n", encoding="utf-8")
+            with mock.patch.object(self.banco, "_run", side_effect=["10", "", "12"]) as run:
+                self.assertTrue(self.banco.aplicar_indices(script))  # 10 -> 12 objetos: criou
+            self.assertEqual(run.call_args_list[1].args[0], "CREATE INDEX IF NOT EXISTS idx_x ON t (c);\n")
+            self.assertEqual(run.call_args_list[1].kwargs["settings"]["maintenance_work_mem"], "1GB")
+            with mock.patch.object(self.banco, "_run", side_effect=["12", "", "12"]):
+                self.assertFalse(self.banco.aplicar_indices(script))  # já existiam: nada mudou
+
+    def test_the_real_index_script_is_idempotent_and_leaves_analyze_to_the_loader(self):
+        sql = cb.INDICES_SQL.read_text(encoding="utf-8")
+        for c in (c.strip() for c in sql.split(";") if c.strip()):
+            comando = " ".join(l for l in c.splitlines() if not l.strip().startswith("--"))
+            if comando.startswith(("CREATE INDEX", "CREATE EXTENSION", "CREATE STATISTICS")):
+                self.assertIn("IF NOT EXISTS", comando, comando)
+            self.assertFalse(comando.startswith("ANALYZE"), "o carregador já executa o ANALYZE")
+        self.assertIn("idx_estab_cnae_uf_sit", sql)
 
 
 if __name__ == "__main__":
