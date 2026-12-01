@@ -12,7 +12,7 @@ import lombok.Setter;
 @Getter
 @Setter
 
-public class Natureza {
+public class Natureza implements Dominio {
     @Id
     @Column(name="codigo",length=4)
     private String codigo;

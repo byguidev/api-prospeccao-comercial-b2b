@@ -32,7 +32,7 @@ As regras são numeradas como `RNxx.y`, em que `xx` é o número do requisito fu
 - **RN01.6.** O CNAE secundário é um campo com vários códigos separados por vírgula. Informados vários CNAEs secundários, basta o estabelecimento ter um deles (ou), e não todos.
 - **RN01.7.** A ordenação é sempre por CNPJ, para a paginação não repetir nem perder itens, e não pode ser alterada pelo cliente.
 - **RN01.8.** Toda listagem é paginada, e o tamanho máximo de página é configurável (RNF02). A resposta não traz o total de resultados, só se há próxima página.
-- **RN01.9.** O filtro de município é feito pelo código, e cada resultado traz o código e o nome do município. Código ausente da tabela de municípios sai sem nome.
+- **RN01.9.** Os filtros usam só os códigos. No resultado, cada código com descrição (CNAE principal e secundários, município, país, motivo da situação cadastral, natureza jurídica, qualificação do responsável, situação cadastral, matriz ou filial e porte) sai como um objeto com as chaves `codigo` e `descricao`. Código ausente da tabela de apoio mantém o código e sai com descrição nula; campo sem código sai nulo. As opções do Simples e do MEI continuam saindo só com o código.
 
 ### RF02. Consultar empresa por CNPJ
 

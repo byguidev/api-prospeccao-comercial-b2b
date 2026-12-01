@@ -2,8 +2,20 @@ package com.byguidev.commercial_prospecting_api.estabelecimento.service;
 
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoProperties;
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoRequest;
+import com.byguidev.commercial_prospecting_api.dominio.dto.CodigoDescricao;
+import com.byguidev.commercial_prospecting_api.dominio.model.Cnae;
+import com.byguidev.commercial_prospecting_api.dominio.model.Motivo;
 import com.byguidev.commercial_prospecting_api.dominio.model.Municipio;
+import com.byguidev.commercial_prospecting_api.dominio.model.Natureza;
+import com.byguidev.commercial_prospecting_api.dominio.model.Pais;
+import com.byguidev.commercial_prospecting_api.dominio.model.Qualificacao;
+import com.byguidev.commercial_prospecting_api.dominio.repository.CnaeRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.MotivoRepository;
 import com.byguidev.commercial_prospecting_api.dominio.repository.MunicipioRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.NaturezaRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.PaisRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.QualificacaoRepository;
+import com.byguidev.commercial_prospecting_api.empresa.model.Empresa;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoFiltroRequest;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
@@ -44,7 +56,22 @@ class EstabelecimentoServiceTest {
     EstabelecimentoRepository repository;
 
     @Mock
+    CnaeRepository cnaeRepository;
+
+    @Mock
+    MotivoRepository motivoRepository;
+
+    @Mock
     MunicipioRepository municipioRepository;
+
+    @Mock
+    NaturezaRepository naturezaRepository;
+
+    @Mock
+    PaisRepository paisRepository;
+
+    @Mock
+    QualificacaoRepository qualificacaoRepository;
 
     @Mock
     SpecificationFluentQuery<Estabelecimento> consulta;
@@ -54,7 +81,8 @@ class EstabelecimentoServiceTest {
     @BeforeEach
     @SuppressWarnings({"unchecked", "rawtypes"})
     void setUp() {
-        service = new EstabelecimentoService(repository, municipioRepository, new PaginacaoProperties(20, 100));
+        service = new EstabelecimentoService(repository, cnaeRepository, motivoRepository, municipioRepository,
+                naturezaRepository, paisRepository, qualificacaoRepository, new PaginacaoProperties(20, 100));
         // o repositório entrega a consulta fluente ao lambda do service, que pede a fatia
         when(repository.findBy(any(Specification.class), any(Function.class)))
                 .thenAnswer(inv -> ((Function) inv.getArgument(1)).apply(consulta));
@@ -64,10 +92,13 @@ class EstabelecimentoServiceTest {
         lenient().when(consulta.slice(any(Pageable.class))).thenReturn(new SliceImpl<>(List.of()));
     }
 
+    private static EstabelecimentoFiltroRequest semFiltros() {
+        return new EstabelecimentoFiltroRequest(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
     // chama o service e devolve o Pageable que chegou à consulta
     private Pageable pageableUsado(PaginacaoRequest paginacao) {
-        var filtros = new EstabelecimentoFiltroRequest(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
-        service.buscarEstabelecimentos(filtros, paginacao);
+        service.buscarEstabelecimentos(semFiltros(), paginacao);
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(consulta).slice(captor.capture());
         return captor.getValue();
@@ -106,13 +137,12 @@ class EstabelecimentoServiceTest {
         estabelecimento.setSituacaoCadastral(SituacaoCadastral.ATIVA);
         when(consulta.slice(any(Pageable.class)))
                 .thenReturn(new SliceImpl<>(List.of(estabelecimento), PageRequest.of(0, 20), true));
-        var filtros = new EstabelecimentoFiltroRequest(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
 
-        var fatia = service.buscarEstabelecimentos(filtros, new PaginacaoRequest(null, null));
+        var fatia = service.buscarEstabelecimentos(semFiltros(), new PaginacaoRequest(null, null));
 
         assertEquals(1, fatia.getContent().size());
         assertEquals("12.345.678/0001-95", fatia.getContent().getFirst().cnpj());
-        assertEquals("02", fatia.getContent().getFirst().situacaoCadastral());
+        assertEquals(new CodigoDescricao("02", "Ativa"), fatia.getContent().getFirst().situacaoCadastral());
         assertEquals(0, fatia.getNumber());
         assertTrue(fatia.hasNext());
     }
@@ -133,6 +163,20 @@ class EstabelecimentoServiceTest {
         return e;
     }
 
+    private static Estabelecimento estabelecimentoComCodigos(String cnaePrincipal, String cnaesSecundarios, String motivo,
+                                                             String municipio, String pais, String natureza, String qualificacao) {
+        var e = estabelecimentoEm(municipio);
+        e.getEndereco().setPais(pais);
+        e.setCnaeFiscalPrincipal(cnaePrincipal);
+        e.setCnaeFiscalSecundaria(cnaesSecundarios);
+        e.setMotivoSituacaoCadastral(motivo);
+        var empresa = new Empresa();
+        empresa.setNaturezaJuridica(natureza);
+        empresa.setQualificacaoResponsavel(qualificacao);
+        e.setEmpresa(empresa);
+        return e;
+    }
+
     private static Municipio municipio(String codigo, String descricao) {
         var m = new Municipio();
         m.setCodigo(codigo);
@@ -140,64 +184,113 @@ class EstabelecimentoServiceTest {
         return m;
     }
 
+    private static Cnae cnae(String codigo, String descricao) {
+        var c = new Cnae();
+        c.setCodigo(codigo);
+        c.setDescricao(descricao);
+        return c;
+    }
+
+    private static Motivo motivo(String codigo, String descricao) {
+        var m = new Motivo();
+        m.setCodigo(codigo);
+        m.setDescricao(descricao);
+        return m;
+    }
+
+    private static Natureza natureza(String codigo, String descricao) {
+        var n = new Natureza();
+        n.setCodigo(codigo);
+        n.setDescricao(descricao);
+        return n;
+    }
+
+    private static Pais pais(String codigo, String descricao) {
+        var p = new Pais();
+        p.setCodigo(codigo);
+        p.setDescricao(descricao);
+        return p;
+    }
+
+    private static Qualificacao qualificacao(String codigo, String descricao) {
+        var q = new Qualificacao();
+        q.setCodigo(codigo);
+        q.setDescricao(descricao);
+        return q;
+    }
+
     private Slice<EstabelecimentoResponseDTO> buscarComResultado(Estabelecimento... estabelecimentos) {
         when(consulta.slice(any(Pageable.class))).thenReturn(new SliceImpl<>(List.of(estabelecimentos)));
-        var filtros = new EstabelecimentoFiltroRequest(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
-        return service.buscarEstabelecimentos(filtros, new PaginacaoRequest(null, null));
+        return service.buscarEstabelecimentos(semFiltros(), new PaginacaoRequest(null, null));
     }
 
-    // um findAllById só, com os códigos sem repetição, em vez de uma consulta por estabelecimento
+    // um findAllById por tabela, com os códigos da página sem repetição, em vez de uma consulta por estabelecimento
     @Test
-    void buscaOsNomesDosMunicipiosDaPaginaEmUmaConsultaSo() {
-        when(municipioRepository.findAllById(List.of("7107", "3550")))
-                .thenReturn(List.of(municipio("7107", "SAO PAULO"), municipio("3550", "CAMPINAS")));
+    void buscaAsDescricoesDeCadaTabelaEmUmaConsultaSo() {
+        when(cnaeRepository.findAllById(List.of("6201501", "6202300", "4711302")))
+                .thenReturn(List.of(cnae("6201501", "DESENVOLVIMENTO"), cnae("6202300", "CUSTOMIZAVEL"), cnae("4711302", "SUPERMERCADOS")));
+        when(motivoRepository.findAllById(List.of("00"))).thenReturn(List.of(motivo("00", "SEM MOTIVO")));
+        when(municipioRepository.findAllById(List.of("7107", "6291")))
+                .thenReturn(List.of(municipio("7107", "SAO PAULO"), municipio("6291", "CAMPINAS")));
+        when(naturezaRepository.findAllById(List.of("2062"))).thenReturn(List.of(natureza("2062", "LIMITADA")));
+        when(paisRepository.findAllById(List.of("105"))).thenReturn(List.of(pais("105", "BRASIL")));
+        when(qualificacaoRepository.findAllById(List.of("49", "05")))
+                .thenReturn(List.of(qualificacao("49", "SOCIO-ADMINISTRADOR"), qualificacao("05", "ADMINISTRADOR")));
 
-        var fatia = buscarComResultado(estabelecimentoEm("7107"), estabelecimentoEm("3550"), estabelecimentoEm("7107"));
+        var fatia = buscarComResultado(
+                estabelecimentoComCodigos("6201501", "6202300", "00", "7107", "105", "2062", "49"),
+                estabelecimentoComCodigos("4711302", "6201501,6202300", "00", "6291", "105", "2062", "05"));
 
-        assertEquals(List.of("SAO PAULO", "CAMPINAS", "SAO PAULO"),
-                fatia.getContent().stream().map(d -> d.endereco().nomeMunicipio()).toList());
-        assertEquals(List.of("7107", "3550", "7107"),
-                fatia.getContent().stream().map(d -> d.endereco().codigoMunicipio()).toList());
-        verify(municipioRepository).findAllById(List.of("7107", "3550"));
+        var primeiro = fatia.getContent().get(0);
+        var segundo = fatia.getContent().get(1);
+        assertEquals(new CodigoDescricao("6201501", "DESENVOLVIMENTO"), primeiro.cnaeFiscalPrincipal());
+        assertEquals(new CodigoDescricao("4711302", "SUPERMERCADOS"), segundo.cnaeFiscalPrincipal());
+        assertEquals(List.of(new CodigoDescricao("6201501", "DESENVOLVIMENTO"), new CodigoDescricao("6202300", "CUSTOMIZAVEL")),
+                segundo.cnaeFiscalSecundaria());
+        assertEquals(new CodigoDescricao("00", "SEM MOTIVO"), primeiro.motivoSituacaoCadastral());
+        assertEquals(new CodigoDescricao("7107", "SAO PAULO"), primeiro.endereco().municipio());
+        assertEquals(new CodigoDescricao("6291", "CAMPINAS"), segundo.endereco().municipio());
+        assertEquals(new CodigoDescricao("105", "BRASIL"), segundo.endereco().pais());
+        assertEquals(new CodigoDescricao("2062", "LIMITADA"), primeiro.empresa().naturezaJuridica());
+        assertEquals(new CodigoDescricao("05", "ADMINISTRADOR"), segundo.empresa().qualificacaoResponsavel());
     }
 
     @Test
-    void municipioForaDaTabelaFicaSemNomeMasMantemOCodigo() {
+    void codigoForaDaTabelaMantemOCodigoComDescricaoNula() {
         when(municipioRepository.findAllById(List.of("9999"))).thenReturn(List.of());
 
         var endereco = buscarComResultado(estabelecimentoEm("9999")).getContent().getFirst().endereco();
 
-        assertEquals("9999", endereco.codigoMunicipio());
-        assertNull(endereco.nomeMunicipio());
+        assertEquals(new CodigoDescricao("9999", null), endereco.municipio());
     }
 
     @Test
-    void municipioSemDescricaoNaTabelaFicaSemNome() {
+    void codigoSemDescricaoNaTabelaFicaComDescricaoNula() {
         when(municipioRepository.findAllById(List.of("7107"))).thenReturn(List.of(municipio("7107", null)));
 
         var endereco = buscarComResultado(estabelecimentoEm("7107")).getContent().getFirst().endereco();
 
-        assertEquals("7107", endereco.codigoMunicipio());
-        assertNull(endereco.nomeMunicipio());
+        assertEquals(new CodigoDescricao("7107", null), endereco.municipio());
     }
 
     @Test
-    void estabelecimentoSemMunicipioConvivecomOsDemaisDaPagina() {
+    void estabelecimentoSemMunicipioConviveComOsDemaisDaPagina() {
         when(municipioRepository.findAllById(List.of("7107"))).thenReturn(List.of(municipio("7107", "SAO PAULO")));
 
         var fatia = buscarComResultado(estabelecimentoEm(null), estabelecimentoEm("7107"));
 
-        assertNull(fatia.getContent().get(0).endereco().nomeMunicipio());
-        assertEquals("SAO PAULO", fatia.getContent().get(1).endereco().nomeMunicipio());
+        assertNull(fatia.getContent().get(0).endereco().municipio());
+        assertEquals(new CodigoDescricao("7107", "SAO PAULO"), fatia.getContent().get(1).endereco().municipio());
     }
 
     @Test
-    void semMunicipioNaPaginaNaoConsultaATabela() {
+    void semCodigosNaPaginaNaoConsultaAsTabelas() {
         var semEndereco = estabelecimentoEm(null);
         semEndereco.setEndereco(null);
 
         buscarComResultado(estabelecimentoEm(null), semEndereco);
 
-        verifyNoInteractions(municipioRepository);
+        verifyNoInteractions(cnaeRepository, motivoRepository, municipioRepository,
+                naturezaRepository, paisRepository, qualificacaoRepository);
     }
 }

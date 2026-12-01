@@ -1,12 +1,21 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.service;
 
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoProperties;
-import com.byguidev.commercial_prospecting_api.dominio.model.Municipio;
-import com.byguidev.commercial_prospecting_api.dominio.repository.MunicipioRepository;
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoRequest;
+import com.byguidev.commercial_prospecting_api.dominio.model.Dominio;
+import com.byguidev.commercial_prospecting_api.dominio.repository.CnaeRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.DominioRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.MotivoRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.MunicipioRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.NaturezaRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.PaisRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.QualificacaoRepository;
+import com.byguidev.commercial_prospecting_api.empresa.model.Empresa;
+import com.byguidev.commercial_prospecting_api.estabelecimento.dto.Descricoes;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoFiltroRequest;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Endereco;
 import com.byguidev.commercial_prospecting_api.estabelecimento.repository.EstabelecimentoRepository;
 import com.byguidev.commercial_prospecting_api.estabelecimento.specification.EstabelecimentoSpecification;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -32,40 +42,46 @@ public class EstabelecimentoService {
     private static final List<String> CARREGADOS_JUNTO = List.of("empresa", "empresa.simples");
 
     private final EstabelecimentoRepository repository;
+    private final CnaeRepository cnaeRepository;
+    private final MotivoRepository motivoRepository;
     private final MunicipioRepository municipioRepository;
+    private final NaturezaRepository naturezaRepository;
+    private final PaisRepository paisRepository;
+    private final QualificacaoRepository qualificacaoRepository;
     private final PaginacaoProperties paginacaoProperties;
 
     public Slice<EstabelecimentoResponseDTO> buscarEstabelecimentos(EstabelecimentoFiltroRequest filtros, PaginacaoRequest paginacao) {
         Specification<Estabelecimento> spec = EstabelecimentoSpecification.comFiltros(filtros);
         Pageable pageable = montarPageable(paginacao);
         Slice<Estabelecimento> fatia = repository.findBy(spec, q -> q.project(CARREGADOS_JUNTO).slice(pageable));
-        Map<String, String> nomesDosMunicipios = buscarNomesDosMunicipios(fatia.getContent());
-        return fatia.map(e -> new EstabelecimentoResponseDTO(e, nomeDoMunicipio(nomesDosMunicipios, e)));
+        Descricoes descricoes = buscarDescricoes(fatia.getContent());
+        return fatia.map(e -> new EstabelecimentoResponseDTO(e, descricoes));
     }
 
-    // uma consulta só para os municípios da página; o código no estabelecimento é uma referência lógica, sem relacionamento JPA
-    private Map<String, String> buscarNomesDosMunicipios(List<Estabelecimento> estabelecimentos) {
-        List<String> codigos = estabelecimentos.stream()
-                .map(EstabelecimentoService::codigoDoMunicipio)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        if (codigos.isEmpty()) {
+    // os códigos no estabelecimento e na empresa são referências lógicas, sem relacionamento JPA com as tabelas de domínio
+    private Descricoes buscarDescricoes(List<Estabelecimento> pagina) {
+        List<Empresa> empresas = pagina.stream().map(Estabelecimento::getEmpresa).filter(Objects::nonNull).toList();
+        List<Endereco> enderecos = pagina.stream().map(Estabelecimento::getEndereco).filter(Objects::nonNull).toList();
+        return new Descricoes(
+                descricoes(cnaeRepository, pagina.stream().flatMap(e ->
+                        Stream.concat(Stream.ofNullable(e.getCnaeFiscalPrincipal()), e.cnaesSecundarios().stream()))),
+                descricoes(motivoRepository, pagina.stream().map(Estabelecimento::getMotivoSituacaoCadastral)),
+                descricoes(municipioRepository, enderecos.stream().map(Endereco::getMunicipio)),
+                descricoes(naturezaRepository, empresas.stream().map(Empresa::getNaturezaJuridica)),
+                descricoes(paisRepository, enderecos.stream().map(Endereco::getPais)),
+                descricoes(qualificacaoRepository, empresas.stream().map(Empresa::getQualificacaoResponsavel))
+        );
+    }
+
+    // uma consulta por tabela, só com os códigos da página; tabela sem nenhum código na página não é consultada
+    private static Map<String, String> descricoes(DominioRepository<?> repository, Stream<String> codigos) {
+        List<String> distintos = codigos.filter(c -> c != null && !c.isBlank()).distinct().toList();
+        if (distintos.isEmpty()) {
             return Map.of();
         }
-        return municipioRepository.findAllById(codigos).stream()
-                .filter(m -> m.getDescricao() != null)
-                .collect(Collectors.toMap(Municipio::getCodigo, Municipio::getDescricao, (a, b) -> a));
-    }
-
-    // Map.of().get(null) lança exceção, então estabelecimento sem município (ex.: exterior) não pode ir direto ao get
-    private static String nomeDoMunicipio(Map<String, String> nomes, Estabelecimento e) {
-        String codigo = codigoDoMunicipio(e);
-        return codigo == null ? null : nomes.get(codigo);
-    }
-
-    private static String codigoDoMunicipio(Estabelecimento e) {
-        return e.getEndereco() == null ? null : e.getEndereco().getMunicipio();
+        return repository.findAllById(distintos).stream()
+                .filter(d -> d.getDescricao() != null)
+                .collect(Collectors.toMap(Dominio::getCodigo, Dominio::getDescricao, (a, b) -> a));
     }
 
     // tamanho acima do máximo é limitado; o tamanho aplicado aparece no campo tamanho da resposta

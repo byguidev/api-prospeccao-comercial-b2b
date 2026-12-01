@@ -2,6 +2,7 @@ package com.byguidev.commercial_prospecting_api.estabelecimento.controller;
 
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoRequest;
 import com.byguidev.commercial_prospecting_api.empresa.model.constant.PorteEmpresa;
+import com.byguidev.commercial_prospecting_api.estabelecimento.dto.Descricoes;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoFiltroRequest;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
@@ -25,7 +26,9 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
+import static org.hamcrest.Matchers.hasKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
@@ -144,8 +147,10 @@ class EstabelecimentoControllerWebMvcTest {
         endereco.setMunicipio("7107");
         e.setEndereco(endereco);
         e.setCnaeFiscalSecundaria("6202300,6203100");
+        var descricoes = new Descricoes(Map.of("6202300", "CONSULTORIA EM TI"), Map.of(), Map.of("7107", "SAO PAULO"),
+                Map.of(), Map.of(), Map.of());
         when(service.buscarEstabelecimentos(any(), any()))
-                .thenReturn(new SliceImpl<>(List.of(new EstabelecimentoResponseDTO(e, "SAO PAULO")), PageRequest.of(1, 20), true));
+                .thenReturn(new SliceImpl<>(List.of(new EstabelecimentoResponseDTO(e, descricoes)), PageRequest.of(1, 20), true));
 
         mvc.perform(get(URL).param("page", "1"))
                 .andExpect(status().isOk())
@@ -154,13 +159,22 @@ class EstabelecimentoControllerWebMvcTest {
                 .andExpect(jsonPath("$.temProxima").value(true))
                 .andExpect(jsonPath("$.conteudo.length()").value(1))
                 .andExpect(jsonPath("$.conteudo[0].cnpj").value("12.345.678/0001-95"))
-                .andExpect(jsonPath("$.conteudo[0].identificadorMatrizFilial").value("1"))
-                .andExpect(jsonPath("$.conteudo[0].situacaoCadastral").value("02"))
+                .andExpect(jsonPath("$.conteudo[0].identificadorMatrizFilial.codigo").value("1"))
+                .andExpect(jsonPath("$.conteudo[0].identificadorMatrizFilial.descricao").value("Matriz"))
+                .andExpect(jsonPath("$.conteudo[0].situacaoCadastral.codigo").value("02"))
+                .andExpect(jsonPath("$.conteudo[0].situacaoCadastral.descricao").value("Ativa"))
                 .andExpect(jsonPath("$.conteudo[0].nomeFantasia").value("ACME"))
                 .andExpect(jsonPath("$.conteudo[0].endereco.uf").value("SP"))
-                .andExpect(jsonPath("$.conteudo[0].endereco.codigoMunicipio").value("7107"))
-                .andExpect(jsonPath("$.conteudo[0].endereco.nomeMunicipio").value("SAO PAULO"))
-                .andExpect(jsonPath("$.conteudo[0].cnaeFiscalSecundaria[1]").value("6203100"));
+                .andExpect(jsonPath("$.conteudo[0].endereco.municipio.codigo").value("7107"))
+                .andExpect(jsonPath("$.conteudo[0].endereco.municipio.descricao").value("SAO PAULO"))
+                .andExpect(jsonPath("$.conteudo[0].cnaeFiscalSecundaria[0].codigo").value("6202300"))
+                .andExpect(jsonPath("$.conteudo[0].cnaeFiscalSecundaria[0].descricao").value("CONSULTORIA EM TI"))
+                // código sem descrição conhecida sai com a chave descricao nula, sem sumir da resposta
+                .andExpect(jsonPath("$.conteudo[0].cnaeFiscalSecundaria[1].codigo").value("6203100"))
+                .andExpect(jsonPath("$.conteudo[0].cnaeFiscalSecundaria[1].descricao").isEmpty())
+                .andExpect(jsonPath("$.conteudo[0].cnaeFiscalSecundaria[1]", hasKey("descricao")))
+                // sem código, o campo inteiro é nulo
+                .andExpect(jsonPath("$.conteudo[0].cnaeFiscalPrincipal").isEmpty());
     }
 
     @Test

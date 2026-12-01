@@ -1,6 +1,7 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.dto;
 
 import com.byguidev.commercial_prospecting_api.compartilhado.constant.CodigoEnum;
+import com.byguidev.commercial_prospecting_api.dominio.dto.CodigoDescricao;
 import com.byguidev.commercial_prospecting_api.empresa.model.Empresa;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Contato;
@@ -8,31 +9,30 @@ import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.En
 import com.byguidev.commercial_prospecting_api.simples.model.Simples;
 
 import java.time.LocalDate;
-import java.util.Arrays;
 import java.util.List;
 
 public record EstabelecimentoResponseDTO(
         String cnpj,
-        String identificadorMatrizFilial,
+        CodigoDescricao identificadorMatrizFilial,
         String nomeFantasia,
-        String situacaoCadastral,
+        CodigoDescricao situacaoCadastral,
         LocalDate dataSituacaoCadastral,
-        String motivoSituacaoCadastral,
+        CodigoDescricao motivoSituacaoCadastral,
         String situacaoEspecial,
         LocalDate dataSituacaoEspecial,
         LocalDate dataInicioAtividade,
-        String cnaeFiscalPrincipal,
-        List<String> cnaeFiscalSecundaria,
+        CodigoDescricao cnaeFiscalPrincipal,
+        List<CodigoDescricao> cnaeFiscalSecundaria,
         EnderecoDTO endereco,
         ContatoDTO contato,
         EmpresaDTO empresa
 ) {
     public record EmpresaDTO(
-            String porteEmpresa,
+            CodigoDescricao porteEmpresa,
             SimplesDTO simples,
             String razaoSocial,
-            String naturezaJuridica,
-            String qualificacaoResponsavel,
+            CodigoDescricao naturezaJuridica,
+            CodigoDescricao qualificacaoResponsavel,
             Double capitalSocial,
             String enteFederativoResponsavel
     ) {
@@ -56,9 +56,8 @@ public record EstabelecimentoResponseDTO(
             String bairro,
             String cep,
             String uf,
-            String codigoMunicipio,
-            String nomeMunicipio,
-            String pais,
+            CodigoDescricao municipio,
+            CodigoDescricao pais,
             String nomeCidadeExterior
     ) {
     }
@@ -74,39 +73,39 @@ public record EstabelecimentoResponseDTO(
     ) {
     }
 
-    // monta o dto a partir da entidade; enums viram o código e o id vira o cnpj formatado.
+    // monta o dto a partir da entidade; o id vira o cnpj formatado.
     // campo nulo no banco vira null na resposta, para uma linha incompleta não derrubar a busca inteira.
-    // o nome do município vem de fora porque a entidade guarda só o código.
-    public EstabelecimentoResponseDTO(Estabelecimento e, String nomeMunicipio) {
+    // códigos de tabelas de domínio saem com a descrição, que vem de fora porque a entidade guarda só o código.
+    public EstabelecimentoResponseDTO(Estabelecimento e, Descricoes d) {
         this(
                 e.getId() == null ? null : e.getId().toString(),
-                codigo(e.getIdentificadorMatrizFilial()),
+                CodigoDescricao.de(e.getIdentificadorMatrizFilial()),
                 e.getNomeFantasia(),
-                codigo(e.getSituacaoCadastral()),
+                CodigoDescricao.de(e.getSituacaoCadastral()),
                 e.getDataSituacaoCadastral(),
-                e.getMotivoSituacaoCadastral(),
+                CodigoDescricao.de(e.getMotivoSituacaoCadastral(), d.motivos()),
                 e.getSituacaoEspecial(),
                 e.getDataSituacaoEspecial(),
                 e.getDataInicioAtividade(),
-                e.getCnaeFiscalPrincipal(),
-                separarCnaes(e.getCnaeFiscalSecundaria()),
-                toEnderecoDTO(e.getEndereco(), nomeMunicipio),
+                CodigoDescricao.de(e.getCnaeFiscalPrincipal(), d.cnaes()),
+                e.cnaesSecundarios().stream().map(c -> CodigoDescricao.de(c, d.cnaes())).toList(),
+                toEnderecoDTO(e.getEndereco(), d),
                 toContatoDTO(e.getContato()),
-                toEmpresaDTO(e.getEmpresa())
+                toEmpresaDTO(e.getEmpresa(), d)
         );
     }
 
-    // porte e opções do simples viram o código; simples é nulo quando a empresa não tem registro
-    private static EmpresaDTO toEmpresaDTO(Empresa emp) {
+    // simples é nulo quando a empresa não tem registro
+    private static EmpresaDTO toEmpresaDTO(Empresa emp, Descricoes d) {
         if (emp == null) {
             return null;
         }
         return new EmpresaDTO(
-                codigo(emp.getPorteEmpresa()),
+                CodigoDescricao.de(emp.getPorteEmpresa()),
                 toSimplesDTO(emp.getSimples()),
                 emp.getRazaoSocial(),
-                emp.getNaturezaJuridica(),
-                emp.getQualificacaoResponsavel(),
+                CodigoDescricao.de(emp.getNaturezaJuridica(), d.naturezas()),
+                CodigoDescricao.de(emp.getQualificacaoResponsavel(), d.qualificacoes()),
                 emp.getCapitalSocial(),
                 emp.getEnteFederativoResponsavel()
         );
@@ -126,7 +125,7 @@ public record EstabelecimentoResponseDTO(
         );
     }
 
-    private static EnderecoDTO toEnderecoDTO(Endereco end, String nomeMunicipio) {
+    private static EnderecoDTO toEnderecoDTO(Endereco end, Descricoes d) {
         if (end == null) {
             return null;
         }
@@ -138,9 +137,8 @@ public record EstabelecimentoResponseDTO(
                 end.getBairro(),
                 end.getCep(),
                 end.getUf(),
-                end.getMunicipio(),
-                nomeMunicipio,
-                end.getPais(),
+                CodigoDescricao.de(end.getMunicipio(), d.municipios()),
+                CodigoDescricao.de(end.getPais(), d.paises()),
                 end.getNomeCidadeExterior()
         );
     }
@@ -162,16 +160,5 @@ public record EstabelecimentoResponseDTO(
 
     private static String codigo(CodigoEnum constante) {
         return constante == null ? null : constante.getCodigo();
-    }
-
-    // a coluna guarda os cnaes separados por vírgula; aqui viram uma lista
-    private static List<String> separarCnaes(String cnaes) {
-        if (cnaes == null || cnaes.isBlank()) {
-            return List.of();
-        }
-        return Arrays.stream(cnaes.split(","))
-                .map(String::trim)
-                .filter(c -> !c.isEmpty())
-                .toList();
     }
 }

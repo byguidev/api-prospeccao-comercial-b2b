@@ -71,7 +71,7 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
   1. Valida os parâmetros.
   2. Busca os estabelecimentos que atendem a todos os filtros informados.
   3. Ordena por CNPJ e pagina.
-- **Saída:** página de resultados, com o tamanho aplicado e a indicação de que existe próxima página (sem o total de resultados, para evitar uma contagem sobre dezenas de milhões de linhas). Cada item traz o CNPJ completo, a razão social, o nome fantasia, o CNAE principal, o município (código e nome) e a UF, o porte, a situação cadastral e os contatos.
+- **Saída:** página de resultados, com o tamanho aplicado e a indicação de que existe próxima página (sem o total de resultados, para evitar uma contagem sobre dezenas de milhões de linhas). Cada item traz o CNPJ completo, a razão social, o nome fantasia, o CNAE principal, o município e a UF, o porte, a situação cadastral e os contatos. Os campos que guardam código com descrição (CNAEs, município, país, motivo da situação cadastral, natureza jurídica, qualificação do responsável, situação cadastral, matriz ou filial e porte) saem como `{"codigo": ..., "descricao": ...}`.
 - **Tratamento de erros e exceções:**
   - Parâmetro inválido (UF inexistente, CNAE malformado, intervalo de datas ou de capital social invertido, página negativa): a API responde `400` com o campo problemático.
   - Tamanho de página acima do máximo configurado: a API limita ao máximo e informa na resposta o tamanho aplicado.

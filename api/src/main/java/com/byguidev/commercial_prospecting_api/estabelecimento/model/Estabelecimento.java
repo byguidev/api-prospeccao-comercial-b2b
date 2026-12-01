@@ -11,6 +11,8 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.LocalDate;
+import java.util.Arrays;
+import java.util.List;
 
 @Entity
 @Table(name="estabelecimentos")
@@ -44,4 +46,16 @@ public class Estabelecimento {
     // vários cnaes numa string só, separados por vírgula
     @Column(columnDefinition = "text")
     private String cnaeFiscalSecundaria;
+
+    // a coluna guarda os cnaes separados por vírgula; aqui viram uma lista.
+    // o mapeamento é por campo, então o hibernate ignora este método.
+    public List<String> cnaesSecundarios() {
+        if (cnaeFiscalSecundaria == null || cnaeFiscalSecundaria.isBlank()) {
+            return List.of();
+        }
+        return Arrays.stream(cnaeFiscalSecundaria.split(","))
+                .map(String::trim)
+                .filter(c -> !c.isEmpty())
+                .toList();
+    }
 }

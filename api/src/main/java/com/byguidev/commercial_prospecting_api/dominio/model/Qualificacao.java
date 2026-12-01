@@ -12,7 +12,7 @@ import lombok.Setter;
 @Getter
 @Setter
 
-public class Qualificacao {
+public class Qualificacao implements Dominio {
     @Id
     @Column(name="codigo",length=2)
     private String codigo;
