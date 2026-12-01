@@ -1,5 +1,6 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.dto;
 
+import com.byguidev.commercial_prospecting_api.compartilhado.constant.CodigoEnum;
 import com.byguidev.commercial_prospecting_api.empresa.model.Empresa;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Contato;
@@ -72,13 +73,14 @@ public record EstabelecimentoResponseDTO(
     ) {
     }
 
-    // monta o dto a partir da entidade; enums viram o código e o id vira o cnpj formatado
+    // monta o dto a partir da entidade; enums viram o código e o id vira o cnpj formatado.
+    // campo nulo no banco vira null na resposta, para uma linha incompleta não derrubar a busca inteira.
     public EstabelecimentoResponseDTO(Estabelecimento e) {
         this(
-                e.getId().toString(),
-                e.getIdentificadorMatrizFilial().getCodigo(),
+                e.getId() == null ? null : e.getId().toString(),
+                codigo(e.getIdentificadorMatrizFilial()),
                 e.getNomeFantasia(),
-                e.getSituacaoCadastral().getCodigo(),
+                codigo(e.getSituacaoCadastral()),
                 e.getDataSituacaoCadastral(),
                 e.getMotivoSituacaoCadastral(),
                 e.getSituacaoEspecial(),
@@ -98,7 +100,7 @@ public record EstabelecimentoResponseDTO(
             return null;
         }
         return new EmpresaDTO(
-                emp.getPorteEmpresa() == null ? null : emp.getPorteEmpresa().getCodigo(),
+                codigo(emp.getPorteEmpresa()),
                 toSimplesDTO(emp.getSimples()),
                 emp.getRazaoSocial(),
                 emp.getNaturezaJuridica(),
@@ -113,10 +115,10 @@ public record EstabelecimentoResponseDTO(
             return null;
         }
         return new SimplesDTO(
-                s.getOpcaoSimples() == null ? null : s.getOpcaoSimples().getCodigo(),
+                codigo(s.getOpcaoSimples()),
                 s.getDataOpcaoSimples(),
                 s.getDataExclusaoSimples(),
-                s.getOpcaoMei() == null ? null : s.getOpcaoMei().getCodigo(),
+                codigo(s.getOpcaoMei()),
                 s.getDataOpcaoMei(),
                 s.getDataExclusaoMei()
         );
@@ -153,6 +155,10 @@ public record EstabelecimentoResponseDTO(
                 c.getFax(),
                 c.getCorreioEletronico()
         );
+    }
+
+    private static String codigo(CodigoEnum constante) {
+        return constante == null ? null : constante.getCodigo();
     }
 
     // a coluna guarda os cnaes separados por vírgula; aqui viram uma lista

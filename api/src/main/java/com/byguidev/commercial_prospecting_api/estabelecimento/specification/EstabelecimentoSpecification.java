@@ -59,9 +59,9 @@ public class EstabelecimentoSpecification {
 
     private static Specification<Estabelecimento> ufIgual(String uf) {
         return (root, query, cb) -> {
-            // a uf é comparada sempre em maiúsculas e sem espaços
+            // a uf já vem normalizada pelo EstabelecimentoFiltroRequest
             if (uf == null || uf.isBlank()) return null;
-            return cb.equal(root.get("endereco").get("uf"), uf.trim().toUpperCase());
+            return cb.equal(root.get("endereco").get("uf"), uf);
         };
     }
 

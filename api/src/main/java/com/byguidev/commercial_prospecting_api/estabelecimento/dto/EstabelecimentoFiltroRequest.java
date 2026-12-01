@@ -8,6 +8,7 @@ import jakarta.validation.constraints.*;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Locale;
 
 // filtros da busca de estabelecimentos. campo não informado não filtra.
 public record EstabelecimentoFiltroRequest(
@@ -16,12 +17,14 @@ public record EstabelecimentoFiltroRequest(
     @Pattern(regexp = "\\d{7}", message = "cnae deve ter 7 dígitos")
     String cnaeFiscalPrincipal,
 
+    // cada item também precisa ter 7 dígitos: um valor curto viraria um like que casa com quase tudo
     @Size(max = 10, message = "máximo de 10 cnaes secundários")
-    List<String> cnaeFiscalSecundaria,
+    List<@Pattern(regexp = "\\d{7}", message = "cnae secundário deve ter 7 dígitos") String> cnaeFiscalSecundaria,
 
-    // as 27 ufs mais EX (exterior), que a receita usa para estabelecimentos fora do país
+    // as 27 ufs mais EX (exterior), que a receita usa para estabelecimentos fora do país.
+    // a uf chega aqui já normalizada pelo construtor (sem espaços e em maiúsculas).
     @Pattern(
-        regexp = "(?i)AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO|EX",
+        regexp = "AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO|EX",
         message = "uf inexistente"
     )
     String uf,
@@ -53,6 +56,8 @@ public record EstabelecimentoFiltroRequest(
     public EstabelecimentoFiltroRequest {
         // exceção: sem situação informada, busca só os ativos
         if (situacaoCadastral == null) situacaoCadastral = SituacaoCadastral.ATIVA;
+        // uf em branco não filtra; informada, é comparada sem espaços e em maiúsculas
+        uf = (uf == null || uf.isBlank()) ? null : uf.trim().toUpperCase(Locale.ROOT);
     }
 
     // os intervalos só são conferidos quando os dois extremos foram informados

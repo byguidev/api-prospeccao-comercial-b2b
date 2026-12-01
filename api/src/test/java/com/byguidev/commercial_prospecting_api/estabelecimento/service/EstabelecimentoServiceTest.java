@@ -4,6 +4,8 @@ import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.Paginacao
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoRequest;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoFiltroRequest;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.constant.SituacaoCadastral;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.EstabelecimentoId;
 import com.byguidev.commercial_prospecting_api.estabelecimento.repository.EstabelecimentoRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.SliceImpl;
 import org.springframework.data.domain.Sort;
@@ -21,7 +24,9 @@ import java.util.List;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -42,7 +47,8 @@ class EstabelecimentoServiceTest {
         // o repositório entrega a consulta fluente ao lambda do service, que pede a fatia
         when(repository.findBy(any(Specification.class), any(Function.class)))
                 .thenAnswer(inv -> ((Function) inv.getArgument(1)).apply(consulta));
-        when(consulta.slice(any(Pageable.class))).thenReturn(new SliceImpl<>(List.of()));
+        // lenient: alguns testes trocam a fatia devolvida
+        lenient().when(consulta.slice(any(Pageable.class))).thenReturn(new SliceImpl<>(List.of()));
     }
 
     // chama o service e devolve o Pageable que chegou à consulta
@@ -78,5 +84,23 @@ class EstabelecimentoServiceTest {
         Sort sort = pageableUsado(new PaginacaoRequest(2, 10)).getSort();
         assertEquals(List.of("id.cnpjBasico", "id.cnpjOrdem", "id.cnpjDv"),
                 sort.stream().map(Sort.Order::getProperty).toList());
+    }
+
+    @Test
+    void converteCadaEstabelecimentoEmDTO() {
+        var estabelecimento = new Estabelecimento();
+        estabelecimento.setId(new EstabelecimentoId("12345678", "0001", "95"));
+        estabelecimento.setSituacaoCadastral(SituacaoCadastral.ATIVA);
+        when(consulta.slice(any(Pageable.class)))
+                .thenReturn(new SliceImpl<>(List.of(estabelecimento), PageRequest.of(0, 20), true));
+        var filtros = new EstabelecimentoFiltroRequest(null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+
+        var fatia = service.buscarEstabelecimentos(filtros, new PaginacaoRequest(null, null));
+
+        assertEquals(1, fatia.getContent().size());
+        assertEquals("12.345.678/0001-95", fatia.getContent().getFirst().cnpj());
+        assertEquals("02", fatia.getContent().getFirst().situacaoCadastral());
+        assertEquals(0, fatia.getNumber());
+        assertTrue(fatia.hasNext());
     }
 }
