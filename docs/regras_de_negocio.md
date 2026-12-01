@@ -15,7 +15,7 @@ As regras são numeradas como `RNxx.y`, em que `xx` é o número do requisito fu
 | Consulta | RF05. Exportar resultado de busca em CSV | RN05.1 a RN05.4 |
 | Carga de dados | RF06. Atualizar a base com a competência mais recente | RN06.1 a RN06.9 |
 | Carga de dados | RF07. Tratar os arquivos de uma competência | RN07.1 a RN07.9 |
-| Carga de dados | RF08. Carregar os dados tratados no PostgreSQL | RN08.1 a RN08.9 |
+| Carga de dados | RF08. Carregar os dados tratados no PostgreSQL | RN08.1 a RN08.10 |
 | Carga de dados | RF09. Verificar a situação da base | RN09.1 e RN09.2 |
 
 ---
@@ -92,14 +92,15 @@ As regras são numeradas como `RNxx.y`, em que `xx` é o número do requisito fu
 ### RF08. Carregar os dados tratados no PostgreSQL
 
 - **RN08.1.** O esquema deve existir antes da carga, criado a partir das entidades JPA.
-- **RN08.2.** A carga é uma única transação. O `TRUNCATE` é um só, já que há chaves estrangeiras entre as tabelas.
-- **RN08.3.** A ordem de carga é: tabelas de códigos, `empresas`, `estabelecimentos`, `socios` e `simples`.
-- **RN08.4.** A competência nova substitui a anterior, e o banco guarda uma competência por vez. A API nunca enxerga dados de duas competências misturados.
-- **RN08.5.** As consultas ficam aguardando enquanto a carga roda, por isso ela deve acontecer fora do horário de uso.
-- **RN08.6.** Estabelecimento, sócio ou registro do Simples cujo CNPJ básico não existe em `empresas` é descartado.
-- **RN08.7.** Um código de município, CNAE, natureza, qualificação, país ou motivo que não existe na tabela de códigos vira `NULL`, e o registro é mantido, para não perder uma empresa real por um código ausente.
-- **RN08.8.** Os registros descartados e os códigos anulados entram na contagem do resumo.
-- **RN08.9.** A conferência das contagens com o `relatorio_processamento.json` desconta os rejeitados (RF07) e os órfãos. A transação só é confirmada se tudo bater.
+- **RN08.2.** O esvaziamento é um só `TRUNCATE` das dez tabelas, já que há chaves estrangeiras entre elas, feito na mesma transação que registra o início da carga. A carga em si não é uma transação única: cada arquivo é carregado numa transação própria, junto com o seu registro, e entra inteiro ou não entra. Isso permite retomar uma carga interrompida sem refazer o que já entrou.
+- **RN08.3.** `estabelecimentos`, `socios` e `simples` dependem de `empresas`. Nas tabelas grandes as chaves e os índices são retirados durante a carga, então os arquivos entram em qualquer ordem e em paralelo (os maiores primeiro), e as chaves são recriadas e validadas no fim.
+- **RN08.4.** A competência nova substitui a anterior, e o banco guarda uma competência por vez. O esvaziamento acontece antes de qualquer carga, então a API nunca enxerga dados de duas competências misturados. Durante a carga, porém, ela enxerga só uma parte da nova (RN08.5).
+- **RN08.5.** Enquanto a carga roda, as consultas não ficam bloqueadas, mas respondem sobre um banco incompleto e, nas tabelas grandes, sem chaves e índices: os resultados vêm parciais e as buscas lentas. Por isso a carga deve acontecer fora do horário de uso.
+- **RN08.6.** Registro do Simples cujo CNPJ básico não existe em `empresas` é descartado antes de recriar a chave estrangeira. `estabelecimentos` e `socios` não passam por essa limpeza, porque a Receita não os publicou assim até hoje: se aparecerem, a recriação da chave falha e a carga para, com os dados mantidos.
+- **RN08.7.** Os códigos das tabelas de apoio (município, CNAE, natureza, qualificação, país e motivo) são referências lógicas, sem chave estrangeira. A carga os mantém como vieram, e um código ausente da tabela de apoio não descarta o registro nem impede a carga.
+- **RN08.8.** Os registros descartados ficam registrados por tabela em `carga_descartes`, e o log traz a quantidade e uma amostra dos CNPJs básicos.
+- **RN08.9.** A conferência compara a contagem de cada tabela com o `relatorio_processamento.json`, que já desconta os rejeitados do RF07, somando os órfãos já descartados. Se alguma tabela divergir, a carga é interrompida antes de recriar chaves e índices e não é marcada como concluída, apontando a tabela e a diferença. Os dados já carregados permanecem, e só o `--force` recarrega do zero.
+- **RN08.10.** O estado da carga fica no próprio banco, em `carga_status`, `carga_arquivos`, `carga_descartes` e `carga_objetos`. A competência é identificada pela pasta `AAAA-MM`, e os arquivos pela assinatura dos seus ETags. A decisão é: mesma competência e mesmos arquivos com carga concluída, nada a fazer; carga incompleta, retoma pulando os arquivos já carregados; banco sem controle e com as contagens do relatório (carga manual anterior), adota sem recarregar; qualquer outro caso (competência nova, arquivo republicado ou `--force`), esvazia e carrega do zero.
 
 ### RF09. Verificar a situação da base
 

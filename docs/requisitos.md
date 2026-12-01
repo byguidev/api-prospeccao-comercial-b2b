@@ -188,21 +188,25 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 
 - **Ator:** administrador.
 - **Situação:** implementado em `carregar_banco.py`.
-- **Necessidade:** a API só consulta o banco, então os CSVs tratados precisam entrar no PostgreSQL de forma consistente. Uma competência nova substitui a anterior, e a API nunca pode enxergar dados misturados de duas competências.
-- **Pré-condição:** o esquema já existe, criado a partir das entidades JPA.
-- **Entradas:** os CSVs tratados e o `relatorio_processamento.json` de uma competência.
+- **Necessidade:** a API só consulta o banco, então os CSVs tratados precisam entrar no PostgreSQL de forma consistente. Uma competência nova substitui a anterior, sem misturar dados de duas competências. Como a carga completa leva muito tempo (dezenas de milhões de registros), uma carga interrompida precisa continuar de onde parou, em vez de recomeçar.
+- **Pré-condição:** o esquema já existe, criado a partir das entidades JPA (a API cria as tabelas no primeiro start).
+- **Entradas:** os CSVs tratados e o `relatorio_processamento.json` de uma competência (por padrão, a mais recente já tratada) e, opcionalmente, o `--force`, que recarrega mesmo com o banco atualizado.
 - **Processamento:**
-  1. Executa a carga, que usa `COPY` por tabela.
-  2. Abre uma única transação e esvazia as tabelas de uma vez, com um só `TRUNCATE`.
-  3. Carrega as tabelas de códigos (CNAE, município, natureza, qualificação, país e motivo).
-  4. Carrega `empresas`, depois `estabelecimentos`, `socios` e `simples`, descartando os registros órfãos no caminho.
-  5. Compara as contagens com o `relatorio_processamento.json`, descontando rejeitados e órfãos.
-  6. Confirma a transação e registra o resumo, com as contagens e os órfãos removidos por tabela.
-- **Saída:** banco carregado com uma competência e resumo da carga.
+  1. Confere tudo antes de apagar qualquer coisa: tratamento completo e sem erros, conexão, tabelas existentes, CSVs presentes e `indices.sql`.
+  2. Decide pelo estado gravado no próprio banco (RN08.10): nada a fazer, retomar, adotar a carga existente ou esvaziar e carregar.
+  3. Quando precisa carregar do zero, esvazia as dez tabelas com um só `TRUNCATE`, na mesma transação que registra o início da carga.
+  4. Nas tabelas grandes (`empresas`, `estabelecimentos`, `socios` e `simples`), retira chaves e índices para acelerar a carga.
+  5. Carrega os arquivos com `COPY`, vários ao mesmo tempo (4 por padrão). Cada arquivo é uma transação própria, junto com o seu registro.
+  6. Compara a contagem de cada tabela com o `relatorio_processamento.json`.
+  7. Descarta os registros órfãos do Simples, recria chaves e índices, aplica o `indices.sql`, atualiza as estatísticas (`ANALYZE`) e marca a carga como concluída.
+- **Saída:** banco carregado com uma competência, registrada em `carga_status`, e o log com os arquivos carregados, os tempos e os órfãos descartados.
 - **Tratamento de erros e exceções:**
-  - Contagem final divergente: a transação não é confirmada, e o resumo aponta a tabela e a diferença.
-  - Falha no meio da carga: a transação é desfeita, e a competência anterior continua intacta.
-- **Regras de negócio:** RN08.1 a RN08.9.
+  - Algo faltando na conferência inicial: nada é apagado, e o script termina com código `1`.
+  - Contagem divergente: a carga é interrompida antes de recriar chaves e índices e não é marcada como concluída. O erro aponta a tabela e a diferença, e os dados já carregados ficam no banco.
+  - Falha ou queda no meio da carga: a execução seguinte retoma, pulando os arquivos já carregados e refazendo só o que não terminou. As chaves e os índices retirados ficam guardados no banco e são recriados no fim.
+  - Falha ao recriar uma chave ou um índice: os dados continuam carregados, e basta corrigir a causa e rodar de novo.
+  - Enquanto a carga não termina, o banco fica incompleto (RN08.5), por isso ela roda fora do horário de uso.
+- **Regras de negócio:** RN08.1 a RN08.10.
 - **Requisitos relacionados:** RF07, RF09, RNF05.
 
 #### RF09. Verificar a situação da base
