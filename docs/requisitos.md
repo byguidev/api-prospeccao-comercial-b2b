@@ -142,72 +142,82 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 #### RF06. Atualizar a base com a competência mais recente
 
 - **Ator:** agendador de tarefas.
-- **Situação:** implementado em `atualizar_receita.py`.
 - **Necessidade:** a Receita publica uma pasta por mês (`2026-11`, `2026-12`...), sem dia fixo. A base precisa acompanhar essa publicação sem intervenção manual, então o agendador executa o script todo dia e ele só trabalha quando há novidade.
 - **Entradas:** nenhuma obrigatória. Opções de teste: `--tables` e `--limit`.
 - **Processamento:**
-  1. Lista as competências publicadas e escolhe a mais recente.
-  2. Confere se a competência está completa (as 10 tabelas) e se nenhum arquivo foi alterado nas últimas 3 horas, sinal de que a Receita ainda está enviando.
-  3. Confere o espaço em disco: cerca de 8 GB para os ZIPs e 35 GB para os CSVs.
-  4. Baixa os ZIPs, 4 por vez, validando tamanho e CRC antes de aceitar cada arquivo.
+  1. Lista as competências publicadas e escolhe a mais recente (RN06.2).
+  2. Confere se a competência está completa e estável (RN06.3).
+  3. Confere o espaço em disco (RN06.4).
+  4. Baixa e valida os ZIPs (RN06.5 e RN06.6).
   5. Trata os arquivos (RF07).
-  6. Aplica a retenção: mantém uma competência em `data/raw/` e duas em `data/output/`, removendo apenas pastas no formato `AAAA-MM`.
-  7. Registra tudo em `data/logs/atualizar_receita.log` e encerra com código `0`.
+  6. Aplica a retenção (RN06.7).
+  7. Registra tudo no log e encerra (RN06.8).
 - **Saída:** CSVs tratados em `data/output/`, log da execução e código de saída.
 - **Tratamento de erros e exceções:**
   - Competência incompleta ou em envio: termina sem baixar e tenta de novo no dia seguinte.
-  - Competência já tratada e nenhum arquivo alterado (mesmos ETags): termina sem fazer nada.
+  - Competência já tratada e nenhum arquivo alterado: termina sem fazer nada.
   - Receita republicou um arquivo: só ele é baixado de novo e a saída é refeita.
   - Execução interrompida: retoma os downloads parciais e pula os CSVs já prontos.
-  - Falha de rede: a operação é repetida. Se persistir, encerra com código `1`.
-  - Falta de espaço em disco: nada é baixado e encerra com código `1`.
-  - Execução de teste (`--tables` ou `--limit`): a competência não é marcada como concluída e a retenção não é aplicada.
+  - Falha de rede persistente ou falta de espaço em disco: encerra com falha, sem baixar nada no caso do disco (RN06.8).
+  - Execução de teste (`--tables` ou `--limit`): a competência não é marcada como concluída e a retenção não é aplicada (RN06.9).
+- **Aceite:**
+  - Dado uma competência com arquivo alterado há menos de 3 horas, quando o script roda, então nada é baixado e a saída é de sucesso.
+  - Dado uma competência já tratada e sem arquivo alterado, quando o script roda de novo, então nada é refeito.
+  - Dado que a Receita republicou um só arquivo, quando o script roda, então só esse arquivo é baixado de novo.
+  - Dado um espaço em disco insuficiente, quando o script roda, então nada é baixado e a saída é de falha.
 - **Regras de negócio:** RN06.1 a RN06.9.
 - **Requisitos relacionados:** RF07, RNF05.
 
 #### RF07. Tratar os arquivos de uma competência
 
 - **Ator:** administrador (ou o RF06).
-- **Situação:** implementado em `process_receita.py`.
 - **Necessidade:** os arquivos brutos da Receita têm problemas de formato (registros quebrados em várias linhas, codificação e acentos corrompidos, datas e números fora do padrão) que impedem a carga direta no banco. É preciso transformá-los em CSVs limpos e padronizados.
 - **Entradas:** os ZIPs de uma competência.
 - **Processamento:**
   1. Lê cada ZIP sem extraí-lo e identifica a tabela pelo nome do arquivo.
   2. Aplica as regras de limpeza (RN07.2 a RN07.6).
-  3. Grava cada CSV com extensão `.tmp` e só o renomeia ao terminar.
+  3. Grava cada CSV de forma que uma interrupção não deixe arquivo incompleto (RN07.7).
   4. Gera o `relatorio_processamento.json` com as contagens por tabela e arquivo.
 - **Saída:** CSVs tratados, pasta `_rejeitados/` e `relatorio_processamento.json`.
 - **Tratamento de erros e exceções:**
-  - Registro com número de colunas divergente: vai para `_rejeitados/` com o número da linha original, e o processamento continua.
-  - ZIP corrompido: erro explícito, sem dados truncados.
+  - Registro com número de colunas divergente: vai para `_rejeitados/` com o número da linha original, e o processamento continua (RN07.8).
+  - ZIP corrompido: erro explícito, sem dados truncados (RN07.9).
   - Execução interrompida: com `--skip-existing`, a nova execução pula o que já foi gerado.
+- **Aceite:**
+  - Dado um registro com colunas a mais, quando trato o arquivo, então ele aparece em `_rejeitados/` com o número da linha original e os demais registros são processados.
+  - Dado um ZIP corrompido, quando trato, então há um erro explícito e nenhum CSV final truncado.
+  - Dado uma execução interrompida, quando rodo de novo com `--skip-existing`, então os CSVs já prontos não são refeitos.
 - **Regras de negócio:** RN07.1 a RN07.9.
 - **Requisitos relacionados:** RF06, RF08 (consome o relatório de contagens).
 
 #### RF08. Carregar os dados tratados no PostgreSQL
 
 - **Ator:** administrador.
-- **Situação:** implementado em `carregar_banco.py`.
 - **Necessidade:** a API só consulta o banco, então os CSVs tratados precisam entrar no PostgreSQL de forma consistente. Uma competência nova substitui a anterior, sem misturar dados de duas competências. Como a carga completa leva muito tempo (dezenas de milhões de registros), uma carga interrompida precisa continuar de onde parou, em vez de recomeçar.
 - **Pré-condição:** o esquema já existe, criado a partir das entidades JPA (a API cria as tabelas no primeiro start).
 - **Entradas:** os CSVs tratados e o `relatorio_processamento.json` de uma competência (por padrão, a mais recente já tratada) e, opcionalmente, o `--force`, que recarrega mesmo com o banco atualizado.
 - **Processamento:**
   1. Confere tudo antes de apagar qualquer coisa: tratamento completo e sem erros, conexão, tabelas existentes, CSVs presentes e `indices.sql`.
-  2. Decide pelo estado gravado no próprio banco (RN08.10): nada a fazer, retomar, adotar a carga existente ou esvaziar e carregar.
-  3. Quando precisa carregar do zero, esvazia as dez tabelas com um só `TRUNCATE`, na mesma transação que registra o início da carga.
-  4. Nas tabelas grandes (`empresas`, `estabelecimentos`, `socios` e `simples`), retira chaves e índices para acelerar a carga.
-  5. Carrega os arquivos com `COPY`, vários ao mesmo tempo (4 por padrão). Cada arquivo é uma transação própria, junto com o seu registro.
-  6. Compara a contagem de cada tabela com o `relatorio_processamento.json`.
-  7. Descarta os registros órfãos do Simples, recria chaves e índices, aplica o `indices.sql`, atualiza as estatísticas (`ANALYZE`) e marca a carga como concluída.
-- **Saída:** banco carregado com uma competência, registrada em `carga_status`, e o log com os arquivos carregados, os tempos e os órfãos descartados.
+  2. Decide pelo estado gravado no próprio banco: nada a fazer, retomar, adotar a carga existente ou esvaziar e carregar (RN08.10).
+  3. Quando precisa carregar do zero, esvazia as tabelas e registra o início da carga (RN08.2).
+  4. Carrega os arquivos (RN08.2 e RN08.3).
+  5. Compara a contagem de cada tabela com o `relatorio_processamento.json` (RN08.9).
+  6. Descarta os registros órfãos do Simples (RN08.6), recria chaves e índices, aplica o `indices.sql`, atualiza as estatísticas e marca a carga como concluída.
+- **Saída:** banco carregado com uma competência, registrada no estado da carga, e o log com os arquivos carregados, os tempos e os órfãos descartados.
 - **Tratamento de erros e exceções:**
   - Algo faltando na conferência inicial: nada é apagado, e o script termina com código `1`.
   - Contagem divergente: a carga é interrompida antes de recriar chaves e índices e não é marcada como concluída. O erro aponta a tabela e a diferença, e os dados já carregados ficam no banco.
-  - Falha ou queda no meio da carga: a execução seguinte retoma, pulando os arquivos já carregados e refazendo só o que não terminou. As chaves e os índices retirados ficam guardados no banco e são recriados no fim.
+  - Falha ou queda no meio da carga: a execução seguinte retoma, pulando os arquivos já carregados e refazendo só o que não terminou.
   - Falha ao recriar uma chave ou um índice: os dados continuam carregados, e basta corrigir a causa e rodar de novo.
   - Enquanto a carga não termina, o banco fica incompleto (RN08.5), por isso ela roda fora do horário de uso.
+- **Aceite:**
+  - Dado um banco já carregado com a mesma competência e os mesmos arquivos, quando rodo a carga, então nada é feito.
+  - Dado uma carga interrompida no meio, quando rodo de novo, então os arquivos já carregados são pulados e só o restante é carregado.
+  - Dado uma tabela com contagem diferente da do relatório, quando a carga confere, então ela é interrompida antes de recriar chaves e índices, aponta a tabela e a diferença e não é marcada como concluída.
+  - Dado um arquivo faltando antes de começar, quando rodo a carga, então nada é apagado e o código de saída é `1`.
 - **Regras de negócio:** RN08.1 a RN08.10.
 - **Requisitos relacionados:** RF07, RF09, RNF05.
+- **Decisão técnica:** [0001 — Carga retomável com o estado no banco](decisoes/0001-carga-retomavel-com-estado-no-banco.md).
 
 #### RF09. Verificar a situação da base
 
