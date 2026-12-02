@@ -1,5 +1,7 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.service;
 
+import com.byguidev.commercial_prospecting_api.compartilhado.exception.ParametroInvalidoException;
+import com.byguidev.commercial_prospecting_api.compartilhado.exception.RecursoNaoEncontradoException;
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoProperties;
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoRequest;
 import com.byguidev.commercial_prospecting_api.dominio.dto.CodigoDescricao;
@@ -33,13 +35,16 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor.SpecificationFluentQuery;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Function;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -250,5 +255,46 @@ class EstabelecimentoServiceTest {
         buscarComResultado(estabelecimentoEm(null), semEndereco);
 
         verifyNoInteractions(cnaeRepository, motivoRepository, municipioRepository, paisRepository);
+    }
+
+    @Test
+    void consultaPorCnpjInvalidoParaAntesDoBanco() {
+        assertThrows(ParametroInvalidoException.class, () -> service.consultarPorCnpj("11222333000182"));
+
+        verify(repository, never()).findById(any());
+        verifyNoInteractions(cnaeRepository, motivoRepository, municipioRepository, paisRepository);
+    }
+
+    @Test
+    void consultaPorCnpjForaDaBaseDevolveNaoEncontrado() {
+        when(repository.findById(new EstabelecimentoId("11222333", "0001", "81"))).thenReturn(Optional.empty());
+
+        var e = assertThrows(RecursoNaoEncontradoException.class, () -> service.consultarPorCnpj("11222333000181"));
+
+        assertEquals("cnpj", e.getCampo());
+    }
+
+    // a filial é procurada pela própria chave, não pela da matriz (RN02.5)
+    @Test
+    void consultaPorCnpjUsaAChaveCompleta() {
+        when(repository.findById(any())).thenReturn(Optional.of(estabelecimentoEm(null)));
+
+        service.consultarPorCnpj("11222333000262");
+
+        verify(repository).findById(new EstabelecimentoId("11222333", "0002", "62"));
+    }
+
+    @Test
+    void consultaPorCnpjDevolveCodigosComDescricao() {
+        var estabelecimento = estabelecimentoComCodigos("6201501", "6202300", "00", "7107", "105");
+        when(repository.findById(any())).thenReturn(Optional.of(estabelecimento));
+        when(cnaeRepository.findAllById(List.of("6201501", "6202300")))
+                .thenReturn(List.of(cnae("6201501", "DESENVOLVIMENTO"), cnae("6202300", "CUSTOMIZAVEL")));
+        when(municipioRepository.findAllById(List.of("7107"))).thenReturn(List.of(municipio("7107", "SAO PAULO")));
+
+        var dto = service.consultarPorCnpj("11222333000181");
+
+        assertEquals(new CodigoDescricao("6201501", "DESENVOLVIMENTO"), dto.cnaeFiscalPrincipal());
+        assertEquals(new CodigoDescricao("7107", "SAO PAULO"), dto.endereco().municipio());
     }
 }

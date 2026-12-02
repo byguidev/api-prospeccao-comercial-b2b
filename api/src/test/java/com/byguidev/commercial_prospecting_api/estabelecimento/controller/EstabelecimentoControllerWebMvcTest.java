@@ -1,5 +1,7 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.controller;
 
+import com.byguidev.commercial_prospecting_api.compartilhado.exception.ParametroInvalidoException;
+import com.byguidev.commercial_prospecting_api.compartilhado.exception.RecursoNaoEncontradoException;
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoRequest;
 import com.byguidev.commercial_prospecting_api.empresa.model.constant.PorteEmpresa;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.Descricoes;
@@ -262,5 +264,47 @@ class EstabelecimentoControllerWebMvcTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.uf").exists())
                 .andExpect(jsonPath("$.page").doesNotExist());
+    }
+
+    @Test
+    void consultaComCnpjNoCaminhoDevolveOEstabelecimentoSemAEmpresa() throws Exception {
+        var estabelecimento = new Estabelecimento();
+        estabelecimento.setId(new EstabelecimentoId("11222333", "0001", "81"));
+        when(service.consultarPorCnpj("11222333000181"))
+                .thenReturn(new EstabelecimentoResponseDTO(estabelecimento, Descricoes.NENHUMA));
+
+        mvc.perform(get(URL + "/11222333000181"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cnpjBasico").value("11222333"))
+                .andExpect(jsonPath("$.cnpjOrdem").value("0001"))
+                .andExpect(jsonPath("$.cnpjDv").value("81"))
+                .andExpect(jsonPath("$.empresa").doesNotExist());
+    }
+
+    // a barra da máscara muda a rota: o pedido não casa com nenhum endpoint e nem chega ao service
+    @Test
+    void consultaComBarraDaMascaraNaoChegaAoService() throws Exception {
+        mvc.perform(get(URL + "/11.222.333/0001-81")).andExpect(status().isNotFound());
+        verify(service, never()).consultarPorCnpj(any());
+    }
+
+    @Test
+    void consultaComCnpjInvalidoDevolve400() throws Exception {
+        when(service.consultarPorCnpj(any()))
+                .thenThrow(new ParametroInvalidoException("cnpj", "cnpj com dígito verificador inválido"));
+
+        mvc.perform(get(URL + "/11222333000182"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.cnpj").value("cnpj com dígito verificador inválido"));
+    }
+
+    @Test
+    void consultaComCnpjForaDaBaseDevolve404() throws Exception {
+        when(service.consultarPorCnpj(any()))
+                .thenThrow(new RecursoNaoEncontradoException("cnpj", "cnpj não encontrado na base"));
+
+        mvc.perform(get(URL + "/11222333000181"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.cnpj").value("cnpj não encontrado na base"));
     }
 }

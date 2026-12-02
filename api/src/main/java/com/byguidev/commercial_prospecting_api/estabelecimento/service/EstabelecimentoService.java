@@ -1,5 +1,7 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.service;
 
+import com.byguidev.commercial_prospecting_api.compartilhado.cnpj.Cnpj;
+import com.byguidev.commercial_prospecting_api.compartilhado.exception.RecursoNaoEncontradoException;
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoProperties;
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoRequest;
 import com.byguidev.commercial_prospecting_api.dominio.repository.CnaeRepository;
@@ -12,6 +14,7 @@ import com.byguidev.commercial_prospecting_api.estabelecimento.dto.Estabelecimen
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Endereco;
+import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.EstabelecimentoId;
 import com.byguidev.commercial_prospecting_api.estabelecimento.repository.EstabelecimentoRepository;
 import com.byguidev.commercial_prospecting_api.estabelecimento.specification.EstabelecimentoSpecification;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +49,15 @@ public class EstabelecimentoService {
         Slice<Estabelecimento> fatia = repository.findBy(spec, q -> q.slice(pageable));
         Descricoes descricoes = buscarDescricoes(fatia.getContent());
         return fatia.map(e -> new EstabelecimentoResponseDTO(e, descricoes));
+    }
+
+    // RF02: cnpj inválido ou com máscara para antes do banco (RN02.1 e RN02.2); cnpj completo fora da base é 404 (RN02.5).
+    // a resposta é a mesma de um item da busca, com os códigos acompanhados da descrição (RN02.3)
+    public EstabelecimentoResponseDTO consultarPorCnpj(String cnpjInformado) {
+        Cnpj cnpj = Cnpj.de(cnpjInformado);
+        Estabelecimento estabelecimento = repository.findById(new EstabelecimentoId(cnpj.basico(), cnpj.ordem(), cnpj.dv()))
+                .orElseThrow(() -> new RecursoNaoEncontradoException("cnpj", "cnpj não encontrado na base"));
+        return new EstabelecimentoResponseDTO(estabelecimento, buscarDescricoes(List.of(estabelecimento)));
     }
 
     // os códigos no estabelecimento são referências lógicas, sem relacionamento JPA com as tabelas de domínio

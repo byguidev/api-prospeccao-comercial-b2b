@@ -16,6 +16,7 @@ import org.springframework.http.HttpStatus;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -56,5 +57,16 @@ class EstabelecimentoControllerTest {
         assertEquals(1, fatia.pagina());
         assertEquals(5, fatia.tamanho());
         assertTrue(fatia.temProxima());
+    }
+
+    @Test
+    void consultaPorCnpjRespondeOkComODtoDoService() {
+        var dto = mock(EstabelecimentoResponseDTO.class);
+        when(service.consultarPorCnpj("11222333000181")).thenReturn(dto);
+
+        var resposta = controller.consultarPorCnpj("11222333000181");
+
+        assertEquals(HttpStatus.OK, resposta.getStatusCode());
+        assertSame(dto, resposta.getBody());
     }
 }
