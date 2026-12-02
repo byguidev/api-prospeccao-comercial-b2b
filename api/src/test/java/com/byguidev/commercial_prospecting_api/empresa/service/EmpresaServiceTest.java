@@ -1,5 +1,12 @@
 package com.byguidev.commercial_prospecting_api.empresa.service;
 
+import com.byguidev.commercial_prospecting_api.compartilhado.exception.ParametroInvalidoException;
+import com.byguidev.commercial_prospecting_api.compartilhado.exception.RecursoNaoEncontradoException;
+import com.byguidev.commercial_prospecting_api.dominio.dto.CodigoDescricao;
+import com.byguidev.commercial_prospecting_api.dominio.model.Natureza;
+import com.byguidev.commercial_prospecting_api.dominio.model.Qualificacao;
+import com.byguidev.commercial_prospecting_api.dominio.repository.NaturezaRepository;
+import com.byguidev.commercial_prospecting_api.dominio.repository.QualificacaoRepository;
 import com.byguidev.commercial_prospecting_api.empresa.model.Empresa;
 import com.byguidev.commercial_prospecting_api.empresa.repository.EmpresaRepository;
 import org.junit.jupiter.api.Test;
@@ -12,9 +19,12 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -22,51 +32,73 @@ class EmpresaServiceTest {
     @Mock
     EmpresaRepository repository;
 
+    @Mock
+    NaturezaRepository naturezaRepository;
+
+    @Mock
+    QualificacaoRepository qualificacaoRepository;
+
     @InjectMocks
     EmpresaService service;
 
-    private static Empresa empresa(String cnpjBasico) {
-        var empresa = new Empresa();
-        empresa.setCnpjBasico(cnpjBasico);
-        return empresa;
+    private static Empresa empresa(String natureza, String qualificacao) {
+        var e = new Empresa();
+        e.setCnpjBasico("11222333");
+        e.setNaturezaJuridica(natureza);
+        e.setQualificacaoResponsavel(qualificacao);
+        return e;
+    }
+
+    private static Natureza natureza(String codigo, String descricao) {
+        var n = new Natureza();
+        n.setCodigo(codigo);
+        n.setDescricao(descricao);
+        return n;
+    }
+
+    private static Qualificacao qualificacao(String codigo, String descricao) {
+        var q = new Qualificacao();
+        q.setCodigo(codigo);
+        q.setDescricao(descricao);
+        return q;
     }
 
     @Test
-    void findByIdDevolveEmpresaDoRepositorio() {
-        var empresa = empresa("12345678");
-        when(repository.findById("12345678")).thenReturn(Optional.of(empresa));
+    void cnpjBasicoInvalidoParaAntesDoBanco() {
+        assertThrows(ParametroInvalidoException.class, () -> service.consultarPorCnpjBasico("1122233"));
 
-        assertSame(empresa, service.findById("12345678").orElseThrow());
+        verify(repository, never()).findComSimplesByCnpjBasico(any());
+        verifyNoInteractions(naturezaRepository, qualificacaoRepository);
     }
 
     @Test
-    void findByIdInexistenteDevolveVazio() {
-        when(repository.findById("00000000")).thenReturn(Optional.empty());
+    void cnpjBasicoForaDaBaseDevolveNaoEncontrado() {
+        when(repository.findComSimplesByCnpjBasico("11222333")).thenReturn(Optional.empty());
 
-        assertTrue(service.findById("00000000").isEmpty());
+        var e = assertThrows(RecursoNaoEncontradoException.class, () -> service.consultarPorCnpjBasico("11222333"));
+
+        assertEquals("cnpjBasico", e.getCampo());
     }
 
     @Test
-    void findAllDevolveListaDoRepositorio() {
-        var empresas = List.of(empresa("11111111"), empresa("22222222"));
-        when(repository.findAll()).thenReturn(empresas);
+    void devolveCodigosComDescricao() {
+        when(repository.findComSimplesByCnpjBasico("11222333")).thenReturn(Optional.of(empresa("2062", "49")));
+        when(naturezaRepository.findAllById(List.of("2062"))).thenReturn(List.of(natureza("2062", "LIMITADA")));
+        when(qualificacaoRepository.findAllById(List.of("49")))
+                .thenReturn(List.of(qualificacao("49", "SOCIO-ADMINISTRADOR")));
 
-        assertEquals(empresas, service.findAll());
+        var dto = service.consultarPorCnpjBasico("11222333");
+
+        assertEquals(new CodigoDescricao("2062", "LIMITADA"), dto.naturezaJuridica());
+        assertEquals(new CodigoDescricao("49", "SOCIO-ADMINISTRADOR"), dto.qualificacaoResponsavel());
     }
 
+    // RN02.4: sem registro no simples não é erro; sem códigos, as tabelas de domínio nem são consultadas
     @Test
-    void countDevolveTotalDoRepositorio() {
-        when(repository.count()).thenReturn(42L);
+    void empresaSemSimplesDevolveBlocoNulo() {
+        when(repository.findComSimplesByCnpjBasico("11222333")).thenReturn(Optional.of(empresa(null, null)));
 
-        assertEquals(42L, service.count());
-    }
-
-    @Test
-    void existsByIdDevolveRespostaDoRepositorio() {
-        when(repository.existsById("12345678")).thenReturn(true);
-        when(repository.existsById("00000000")).thenReturn(false);
-
-        assertTrue(service.existsById("12345678"));
-        assertFalse(service.existsById("00000000"));
+        assertNull(service.consultarPorCnpjBasico("11222333").simples());
+        verifyNoInteractions(naturezaRepository, qualificacaoRepository);
     }
 }

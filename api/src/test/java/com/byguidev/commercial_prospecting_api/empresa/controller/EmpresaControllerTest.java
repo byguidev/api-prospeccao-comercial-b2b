@@ -1,19 +1,17 @@
 package com.byguidev.commercial_prospecting_api.empresa.controller;
 
-import com.byguidev.commercial_prospecting_api.empresa.model.Empresa;
+import com.byguidev.commercial_prospecting_api.empresa.dto.EmpresaResponseDTO;
 import com.byguidev.commercial_prospecting_api.empresa.service.EmpresaService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-
-import java.util.List;
-import java.util.Optional;
+import org.springframework.http.HttpStatus;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -25,20 +23,13 @@ class EmpresaControllerTest {
     EmpresaController controller;
 
     @Test
-    void getAllEmpresasDevolveListaDoService() {
-        var empresas = List.of(new Empresa(), new Empresa());
-        when(service.findAll()).thenReturn(empresas);
+    void consultaPorCnpjBasicoRespondeOkComODtoDoService() {
+        var dto = mock(EmpresaResponseDTO.class);
+        when(service.consultarPorCnpjBasico("11222333")).thenReturn(dto);
 
-        assertEquals(empresas, controller.getAllEmpresas());
-    }
+        var resposta = controller.consultarPorCnpjBasico("11222333");
 
-    @Test
-    void getEmpresaDevolveResultadoDoService() {
-        var empresa = new Empresa();
-        when(service.findById("12345678")).thenReturn(Optional.of(empresa));
-        when(service.findById("00000000")).thenReturn(Optional.empty());
-
-        assertSame(empresa, controller.getEmpresa("12345678").orElseThrow());
-        assertTrue(controller.getEmpresa("00000000").isEmpty());
+        assertEquals(HttpStatus.OK, resposta.getStatusCode());
+        assertSame(dto, resposta.getBody());
     }
 }
