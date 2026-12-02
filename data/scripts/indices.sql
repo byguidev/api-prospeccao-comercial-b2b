@@ -1,10 +1,11 @@
--- Índices das buscas de estabelecimentos (RF01), para cumprir RNF01 (até 2 s) e RNF03 (sem varrer a tabela inteira).
+-- Índices das buscas de estabelecimentos (RF01) e da listagem de sócios (RF03), para cumprir RNF01 (até 2 s) e
+-- RNF03 (sem varrer a tabela inteira).
 --
 -- O carregador (carregar_banco.py) aplica este script sozinho: depois de recriar as chaves, antes do ANALYZE, e também
 -- quando não há nada a carregar. Tudo aqui é idempotente (IF NOT EXISTS), então pode rodar quantas vezes for preciso.
 -- Para rodar à mão:
 --     psql -h localhost -U postgres -d prospeccao -f data/scripts/indices.sql
---     psql -h localhost -U postgres -d prospeccao -c "ANALYZE estabelecimentos, empresas, simples"
+--     psql -h localhost -U postgres -d prospeccao -c "ANALYZE estabelecimentos, empresas, simples, socios"
 -- (o ANALYZE fica de fora do script porque o carregador já o executa; sem ele as estatísticas estendidas ficam vazias).
 -- Em tabelas com dezenas de milhões de linhas a criação leva minutos; o CREATE EXTENSION exige superusuário.
 
@@ -42,3 +43,7 @@ CREATE INDEX IF NOT EXISTS idx_empresa_natureza ON empresas (natureza_juridica);
 CREATE INDEX IF NOT EXISTS idx_empresa_capital  ON empresas (capital_social);
 CREATE INDEX IF NOT EXISTS idx_simples_mei      ON simples (opcao_mei);
 CREATE INDEX IF NOT EXISTS idx_simples_simples  ON simples (opcao_simples);
+
+-- sócios de uma empresa (RF03): a busca é pelo cnpj básico. a chave estrangeira não cria índice sozinha,
+-- e sem ele cada consulta varreria a tabela de sócios inteira (RNF03)
+CREATE INDEX IF NOT EXISTS idx_socio_cnpj_basico ON socios (cnpj_basico);
