@@ -1,6 +1,6 @@
 # Requisitos
 
-Este documento lista os requisitos funcionais (RF) e não funcionais (RNF) da API de Prospecção Comercial B2B. As condições e os limites que cada requisito respeita estão em [regras_de_negocio.md](regras_de_negocio.md), referenciados aqui pelos códigos `RNxx.y`.
+Este documento lista os requisitos funcionais (RF) e não funcionais (RNF) da API de Prospecção Comercial B2B. As condições e os limites que cada requisito respeita estão em [regras_de_negocio.md](regras_de_negocio.md), referenciados aqui pelos códigos `RNxx.y`. As escolhas técnicas e o motivo de cada uma ficam em [decisoes/](decisoes/README.md).
 
 Os dados vêm do CNPJ publicado como dados abertos pela Receita Federal (empresas, estabelecimentos, sócios, Simples/MEI e tabelas de códigos). Os scripts de `data/` baixam e tratam esses arquivos, e a API em `api/` consulta o resultado no PostgreSQL.
 
@@ -21,40 +21,66 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 - **Receita Federal:** fonte dos arquivos mensais, publicados em um compartilhamento público.
 - **PostgreSQL:** banco que recebe os dados tratados e responde às consultas.
 
+## Glossário
+
+- **Competência:** o mês de referência de uma publicação da Receita, identificado pela pasta `AAAA-MM`. O banco guarda uma competência por vez.
+- **CNPJ básico, ordem e dígito verificador:** as três partes do CNPJ completo. O básico (8 caracteres) identifica a empresa. Básico, ordem (4) e dígito verificador (2) juntos identificam o estabelecimento.
+- **Empresa:** a pessoa jurídica, identificada pelo CNPJ básico. Tem razão social, natureza jurídica, porte e capital social.
+- **Estabelecimento:** cada unidade da empresa (a matriz e as filiais), com endereço, contatos, atividade e situação cadastral próprios.
+- **Matriz e filial:** a matriz é o estabelecimento principal da empresa, e as filiais são os demais.
+- **CNAE:** código da atividade econômica. O estabelecimento tem um principal e pode ter vários secundários.
+- **Situação cadastral:** estado do estabelecimento na Receita (nula, ativa, suspensa, inapta ou baixada).
+- **Simples e MEI:** regimes de tributação simplificada. A empresa pode ter registro de opção por um ou por ambos.
+- **Tabelas de códigos (de apoio):** CNAE, município, natureza jurídica, qualificação, país e motivo da situação cadastral. Os dados guardam só o código, e a descrição vem dessas tabelas.
+- **Faixa etária:** intervalo de idade do sócio pessoa física, como a Receita publica, em vez da data de nascimento.
+
 ## Convenções
 
-- **Código:** `RFxx` para requisito funcional e `RNFxx` para não funcional. O número do RF coincide com o do grupo de regras de negócio correspondente (RF01 ↔ RN01.1, RN01.2...).
-- **Situação:** *Implementado* quando já há código no repositório e *Pendente* quando ainda não há.
+- **Código:** `RFxx` para requisito funcional e `RNFxx` para não funcional. O número do RF coincide com o do grupo de regras de negócio correspondente (RF01 ↔ RN01.1, RN01.2...). O código é um rótulo estável: é citado no código-fonte e nos testes, então nunca é renumerado nem reaproveitado. Um requisito ou regra removido deixa o código vago.
+- **Prioridade:** *Essencial* quando a API não cumpre o seu propósito sem o requisito, e *Desejável* quando melhora o uso, mas pode vir depois.
+- **Situação:** *Implementado* quando já há código no repositório, *Parcial* quando o código atende só parte do requisito e *Pendente* quando ainda não há. Aparece só no sumário. O que falta nos parciais está em [Pendências conhecidas](#pendências-conhecidas).
+- **Aceite:** cenários *dado, quando, então* que mostram que o requisito foi cumprido. Cada um vira um caso de teste.
 - **Ator:** quem dispara ou consome o requisito.
 
 ## Sumário
 
 ### Requisitos funcionais
 
-| Código | Requisito | Ator principal | Situação |
-|---|---|---|---|
-| RF01 | Buscar empresas por critérios | Usuário comercial, sistema integrador | Implementado |
-| RF02 | Consultar empresa por CNPJ | Usuário comercial, sistema integrador | Pendente |
-| RF03 | Listar sócios de uma empresa | Usuário comercial, sistema integrador | Pendente |
-| RF04 | Consultar tabelas de códigos | Usuário comercial, sistema integrador | Pendente |
-| RF05 | Exportar resultado de busca em CSV | Usuário comercial | Pendente |
-| RF06 | Atualizar a base com a competência mais recente | Agendador de tarefas | Implementado |
-| RF07 | Tratar os arquivos de uma competência | Administrador | Implementado |
-| RF08 | Carregar os dados tratados no PostgreSQL | Administrador | Implementado |
-| RF09 | Verificar a situação da base | Administrador | Pendente |
+| Código | Requisito | Ator principal | Prioridade | Situação |
+|---|---|---|---|---|
+| RF01 | Buscar empresas por critérios | Usuário comercial, sistema integrador | Essencial | Implementado |
+| RF02 | Consultar estabelecimento e empresa por CNPJ | Usuário comercial, sistema integrador | Essencial | Implementado |
+| RF03 | Listar sócios de uma empresa | Usuário comercial, sistema integrador | Essencial | Implementado |
+| RF04 | Consultar tabelas de códigos | Usuário comercial, sistema integrador | Desejável | Pendente |
+| RF05 | Exportar resultado de busca em CSV | Usuário comercial | Desejável | Pendente |
+| RF06 | Atualizar a base com a competência mais recente | Agendador de tarefas | Essencial | Implementado |
+| RF07 | Tratar os arquivos de uma competência | Administrador | Essencial | Implementado |
+| RF08 | Carregar os dados tratados no PostgreSQL | Administrador | Essencial | Implementado |
+| RF09 | Verificar a situação da base | Administrador | Desejável | Pendente |
 
 ### Requisitos não funcionais
 
-| Código | Requisito | Categoria |
-|---|---|---|
-| RNF01 | Tempo de resposta das buscas mais comuns | Desempenho |
-| RNF02 | Paginação obrigatória de listagens | Desempenho |
-| RNF03 | Nenhuma consulta varre a tabela inteira | Desempenho |
-| RNF04 | API somente leitura | Segurança |
-| RNF05 | Atualização mensal idempotente | Confiabilidade |
-| RNF06 | Erros padronizados e sem detalhes internos | Segurança, usabilidade |
-| RNF07 | Sem autenticação e escuta apenas em `localhost` | Segurança, implantação |
-| RNF08 | Instância reproduzível a partir do clone | Portabilidade |
+| Código | Requisito | Categoria | Situação |
+|---|---|---|---|
+| RNF01 | Tempo de resposta das buscas mais comuns | Desempenho | Implementado |
+| RNF02 | Paginação obrigatória de listagens | Desempenho | Parcial |
+| RNF03 | Nenhuma consulta varre a tabela inteira | Desempenho | Parcial |
+| RNF04 | API somente leitura | Segurança | Implementado |
+| RNF05 | Atualização mensal idempotente | Confiabilidade | Implementado |
+| RNF06 | Erros padronizados e sem detalhes internos | Segurança, usabilidade | Parcial |
+| RNF07 | Sem autenticação e escuta apenas em `localhost` | Segurança, implantação | Parcial |
+| RNF08 | Instância reproduzível a partir do clone | Portabilidade | Parcial |
+
+### Pendências conhecidas
+
+O que falta nos requisitos *Parcial*, e a medição que ainda não foi feita:
+
+- **RNF01:** só a busca por CNAE + UF + situação tem medição (60 ms na base completa). As buscas só por UF e só por situação ainda não foram medidas.
+- **RNF02:** falta o RF04. O RF03 não é paginado por decisão (RN03.5).
+- **RNF03:** as consultas do RF03 têm índice em `indices.sql`, mas sem `EXPLAIN` conferido na base completa. O RF05 ainda não existe.
+- **RNF06:** o `GlobalExceptionHandler` padroniza os erros de validação e de CNPJ como `{"campo": "mensagem"}`, mas o formato não traz o código do erro. Erros não previstos (banco fora do ar, código desconhecido num enum) e erros de rota (o `404` de rota inexistente e o `400` do Tomcat para `%2F`) caem no tratamento padrão do Spring Boot, em outro formato.
+- **RNF07:** nenhuma configuração define `server.address`, então a API escuta em todas as interfaces. Falta `server.address=127.0.0.1` no `application.properties`.
+- **RNF08:** a configuração local da API está em `application-local.properties` (fora do Git), e não em variáveis de ambiente, e o repositório não traz um modelo dele. Um clone novo também não recebe o `ddl-auto` que cria as tabelas (pré-condição do RF08).
 
 ---
 
@@ -134,6 +160,9 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 - **Entradas:** tabela escolhida (CNAE, município, natureza jurídica, qualificação de sócio, país ou motivo da situação cadastral), página, tamanho da página e, opcionalmente, um texto de busca.
 - **Processamento:** consulta a tabela escolhida, aplicando a busca textual quando informada.
 - **Saída:** página com os pares código e descrição.
+- **Aceite:**
+  - Dado a tabela de CNAE, quando busco o texto "transporte", então vêm só os códigos cuja descrição contém o texto.
+  - Quando peço um tamanho de página acima do máximo, então o tamanho é limitado ao máximo (RNF02).
 - **Regras de negócio:** RN04.1 a RN04.3.
 - **Requisitos relacionados:** RF01, RNF02.
 
@@ -147,6 +176,9 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
   2. Gera o CSV em UTF-8 e o envia aos poucos, sem carregar tudo em memória.
 - **Saída:** arquivo CSV com a mesma lista que o RF01 devolveria.
 - **Tratamento de erros e exceções:** resultado acima do limite de exportação: `422`, com o total encontrado e o pedido para refinar os filtros.
+- **Aceite:**
+  - Dado um filtro cujo resultado cabe no limite, quando exporto, então o CSV tem as mesmas linhas que a busca do RF01 devolveria.
+  - Dado um filtro cujo resultado passa do limite, quando exporto, então a resposta é `422` com o total encontrado, e nenhum arquivo é gerado.
 - **Regras de negócio:** RN05.1 a RN05.4.
 - **Requisitos relacionados:** RF01.
 
@@ -240,6 +272,9 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 - **Processamento:** lê o estado registrado da carga e as contagens das tabelas.
 - **Saída:** competência carregada, data da última carga, quantidade de registros por tabela e resultado da última execução.
 - **Tratamento de erros e exceções:** base ainda sem carga: a API informa que não há dados, em vez de falhar.
+- **Aceite:**
+  - Dado um banco sem nenhuma carga, quando consulto a situação, então a resposta informa que não há dados, sem erro.
+  - Dado um banco carregado, quando consulto, então recebo a competência, a data da carga e a contagem por tabela, sem caminhos internos nem dados de conexão (RN09.1).
 - **Regras de negócio:** RN09.1 e RN09.2.
 - **Requisitos relacionados:** RF08, RNF06.
 
@@ -252,7 +287,7 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 - **Categoria:** desempenho.
 - **Necessidade:** a busca é a operação mais usada e o usuário a refaz várias vezes ao ajustar o perfil de cliente, então a espera precisa ser curta mesmo sobre a base completa.
 - **Requisito:** as buscas por UF, CNAE e situação respondem em até 2 segundos na base completa.
-- **Implicação:** exige índices nessas colunas.
+- **Implicação:** exige índices nessas colunas (`indices.sql`).
 - **Verificação:** medir o tempo das buscas por UF, CNAE e situação na base completa.
 - **Afeta:** RF01.
 
@@ -260,7 +295,7 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 
 - **Categoria:** desempenho.
 - **Necessidade:** uma listagem sem limite, sobre dezenas de milhões de registros, derrubaria a API e o cliente.
-- **Requisito:** toda listagem é paginada, com tamanho máximo configurável.
+- **Requisito:** toda listagem é paginada, com tamanho máximo configurável (`prospeccao.paginacao.tamanho-maximo`). A exceção é o quadro societário do RF03 (RN03.5).
 - **Verificação:** pedir uma página acima do máximo e conferir que o tamanho é limitado.
 - **Afeta:** RF01, RF04.
 
@@ -270,7 +305,7 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 - **Necessidade:** a base tem dezenas de milhões de estabelecimentos, e uma varredura completa torna a consulta inviável.
 - **Requisito:** nenhuma consulta pode depender de varrer a tabela inteira sem filtro.
 - **Verificação:** conferir os planos de execução (`EXPLAIN`) das consultas.
-- **Afeta:** RF01, RF05.
+- **Afeta:** RF01, RF03, RF05.
 
 #### RNF04. API somente leitura
 
@@ -308,7 +343,7 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 
 - **Categoria:** portabilidade.
 - **Necessidade:** o repositório é aberto, e qualquer pessoa deve conseguir rodar a própria instância sem segredos embutidos.
-- **Requisito:** a conexão com o banco vem de variáveis de ambiente, e nada sensível vai para o repositório.
+- **Requisito:** a conexão com o banco vem de variáveis de ambiente (`PGHOST`, `PGUSER` e `PGPASSWORD` nos scripts de carga), e nada sensível vai para o repositório.
 - **Verificação:** clonar, definir as variáveis e subir a API; conferir que o repositório não tem credenciais.
 - **Afeta:** toda a API e os scripts de carga.
 
