@@ -71,47 +71,60 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
   1. Valida os parâmetros.
   2. Busca os estabelecimentos que atendem a todos os filtros informados.
   3. Ordena por CNPJ e pagina.
-- **Saída:** página de resultados, com o tamanho aplicado e a indicação de que existe próxima página (sem o total de resultados, para evitar uma contagem sobre dezenas de milhões de linhas). Cada item traz o CNPJ completo, a razão social, o nome fantasia, o CNAE principal, o município e a UF, o porte, a situação cadastral e os contatos. Os campos que guardam código com descrição (CNAEs, município, país, motivo da situação cadastral, natureza jurídica, qualificação do responsável, situação cadastral, matriz ou filial e porte) saem como `{"codigo": ..., "descricao": ...}`.
+- **Saída:** página de resultados, com o tamanho aplicado e a indicação de que existe próxima página (sem o total de resultados, para evitar uma contagem sobre dezenas de milhões de linhas). Cada item traz o CNPJ do estabelecimento em três campos (básico, ordem e dígito verificador, sem máscara; o básico leva à empresa no RF02), o nome fantasia, o CNAE principal, o município e a UF, a situação cadastral e os contatos. Os dados da empresa (razão social, porte, natureza jurídica, capital social e Simples/MEI) não vêm no item. Os campos que guardam código com descrição (CNAEs, município, país, motivo da situação cadastral, situação cadastral e matriz ou filial) saem como `{"codigo": ..., "descricao": ...}`.
 - **Tratamento de erros e exceções:**
   - Parâmetro inválido (UF inexistente, CNAE malformado, intervalo de datas ou de capital social invertido, página negativa): a API responde `400` com o campo problemático.
   - Tamanho de página acima do máximo configurado: a API limita ao máximo e informa na resposta o tamanho aplicado.
   - Nenhum estabelecimento atende aos filtros: a resposta é uma lista vazia, sem erro.
-- **Regras de negócio:** RN01.1 a RN01.9.
-- **Requisitos relacionados:** RF05 (mesmos filtros), RF04 (origem dos valores dos filtros), RNF01, RNF02, RNF03.
+- **Aceite:**
+  - Dado estabelecimentos ativos e baixados em SP, quando busco só por UF=SP, então vêm só os ativos (RN01.2).
+  - Dado um estabelecimento com os CNAEs secundários A e B, quando busco pelos secundários A e C, então ele aparece, porque basta um (RN01.6).
+  - Dado um filtro com intervalo de datas invertido, quando busco, então a resposta é `400` e aponta o campo.
+  - Quando peço um tamanho de página acima do máximo, então a resposta traz o tamanho máximo aplicado, sem erro.
+- **Regras de negócio:** RN01.1 a RN01.10.
+- **Requisitos relacionados:** RF02 (dados da empresa), RF05 (mesmos filtros), RF04 (origem dos valores dos filtros), RNF01, RNF02, RNF03.
 
-#### RF02. Consultar empresa por CNPJ
+#### RF02. Consultar estabelecimento e empresa por CNPJ
 
 - **Ator:** usuário comercial, sistema integrador.
-- **Necessidade:** depois de encontrar uma empresa, ou ao receber um CNPJ de outra fonte, o ator precisa ver todos os dados cadastrais disponíveis dela e do estabelecimento em questão.
-- **Entradas:** CNPJ de 14 dígitos, com ou sem máscara.
+- **Necessidade:** depois de encontrar uma empresa, ou ao receber um CNPJ de outra fonte, o ator precisa ver todos os dados cadastrais disponíveis do estabelecimento em questão e da empresa a que ele pertence. Os dois são consultados separadamente.
+- **Entradas:** o CNPJ completo (14 caracteres) para o estabelecimento, ou o CNPJ básico (8 caracteres) para a empresa. Os dois vão no caminho da URL, sem máscara.
 - **Processamento:**
-  1. Normaliza o número e confere os dígitos verificadores.
-  2. Localiza o estabelecimento e a empresa.
+  1. Confere o formato e, no CNPJ completo, os dígitos verificadores.
+  2. Localiza o estabelecimento ou a empresa.
 - **Saída:**
-  - Empresa: razão social, natureza jurídica, capital social, porte.
-  - Estabelecimento: nome fantasia, situação cadastral com data e motivo, data de início, CNAEs, endereço, contatos.
-  - Simples/MEI.
+  - Estabelecimento: nome fantasia, situação cadastral com data e motivo, data de início, CNAEs, endereço, contatos e o CNPJ básico da empresa.
+  - Empresa: razão social, natureza jurídica, qualificação do responsável, capital social, porte, ente federativo e Simples/MEI.
 - **Tratamento de erros e exceções:**
-  - CNPJ com tamanho ou dígito verificador inválido: `400`.
-  - CNPJ válido que não está na base: `404`.
-  - Empresa sem registro no Simples/MEI: o bloco do Simples/MEI vem vazio, sem erro.
-- **Regras de negócio:** RN02.1 a RN02.4.
-- **Requisitos relacionados:** RF03, RNF06.
+  - CNPJ com formato, máscara ou dígito verificador inválido: rejeitado antes de consultar o banco (RN02.1, RN02.2 e RN02.6).
+  - Estabelecimento ou empresa que não está na base: não encontrado (RN02.5).
+  - Empresa sem registro no Simples/MEI: o bloco do Simples/MEI sai nulo, sem erro (RN02.4).
+- **Aceite:**
+  - Dado um CNPJ completo existente, quando consulto o estabelecimento, então recebo seus dados e o CNPJ básico da empresa.
+  - Dado um CNPJ completo com dígito verificador errado, quando consulto, então a resposta é `400`.
+  - Dado uma matriz existente e uma filial que não existe, quando consulto o CNPJ da filial, então a resposta é `404`.
+  - Dado uma empresa sem Simples/MEI, quando consulto a empresa, então a resposta é `200` com o bloco do Simples/MEI nulo.
+- **Regras de negócio:** RN02.1 a RN02.6.
+- **Requisitos relacionados:** RF01, RF03, RNF06.
 
 #### RF03. Listar sócios de uma empresa
 
 - **Ator:** usuário comercial, sistema integrador.
 - **Necessidade:** descobrir quem são os sócios de uma empresa para chegar ao decisor.
-- **Entradas:** CNPJ, com ou sem máscara.
+- **Entradas:** CNPJ básico da empresa, sem máscara, no caminho da URL.
 - **Processamento:**
-  1. Normaliza o número e confere os dígitos verificadores, como no RF02.
+  1. Confere o formato do CNPJ básico, como no RF02.
   2. Localiza a empresa.
-- **Saída:** quadro societário com tipo do sócio, nome ou razão social, qualificação, data de entrada, faixa etária e representante legal, quando houver.
+- **Saída:** quadro societário, sem paginação, com tipo do sócio, nome ou razão social, qualificação, data de entrada, faixa etária e representante legal, quando houver. Os campos que guardam código com descrição (tipo do sócio, qualificação, faixa etária, país e qualificação do representante) saem como `{"codigo": ..., "descricao": ...}`.
 - **Tratamento de erros e exceções:**
-  - CNPJ inválido: `400`.
-  - CNPJ inexistente na base: `404`.
+  - CNPJ básico inválido ou com máscara: rejeitado, como no RF02 (RN03.4).
+  - Empresa inexistente na base: não encontrada (RN03.4).
   - Empresa sem sócios na base: lista vazia.
-- **Regras de negócio:** RN03.1 a RN03.4.
+- **Aceite:**
+  - Dado uma empresa com sócios, quando consulto o quadro societário, então recebo a lista ordenada pelo nome do sócio.
+  - Dado uma empresa sem sócios na base, quando consulto, então recebo uma lista vazia, sem erro.
+  - Dado um CNPJ básico que não existe na base, quando consulto, então a resposta é `404`.
+- **Regras de negócio:** RN03.1 a RN03.5.
 - **Requisitos relacionados:** RF02, RNF06.
 
 #### RF04. Consultar tabelas de códigos

@@ -10,9 +10,9 @@ Aqui ficam só as regras que valem independente da tecnologia. O como e o porqu�
 
 | Grupo | Requisito funcional | Regras |
 |---|---|---|
-| Consulta | RF01. Buscar empresas por critérios | RN01.1 a RN01.9 |
-| Consulta | RF02. Consultar empresa por CNPJ | RN02.1 a RN02.4 |
-| Consulta | RF03. Listar sócios de uma empresa | RN03.1 a RN03.4 |
+| Consulta | RF01. Buscar empresas por critérios | RN01.1 a RN01.10 |
+| Consulta | RF02. Consultar estabelecimento e empresa por CNPJ | RN02.1 a RN02.6 |
+| Consulta | RF03. Listar sócios de uma empresa | RN03.1 a RN03.5 |
 | Consulta | RF04. Consultar tabelas de códigos | RN04.1 a RN04.3 |
 | Consulta | RF05. Exportar resultado de busca em CSV | RN05.1 a RN05.4 |
 | Carga de dados | RF06. Atualizar a base com a competência mais recente | RN06.1 a RN06.9 |
@@ -34,21 +34,25 @@ Aqui ficam só as regras que valem independente da tecnologia. O como e o porqu�
 - **RN01.6.** O CNAE secundário é um campo com vários códigos separados por vírgula. Informados vários CNAEs secundários, basta o estabelecimento ter um deles (ou), e não todos.
 - **RN01.7.** A ordenação é sempre por CNPJ, para a paginação não repetir nem perder itens, e não pode ser alterada pelo cliente.
 - **RN01.8.** Toda listagem é paginada, e o tamanho máximo de página é configurável (RNF02). A resposta não traz o total de resultados, só se há próxima página.
-- **RN01.9.** Os filtros usam só os códigos. No resultado, cada código com descrição (CNAE principal e secundários, município, país, motivo da situação cadastral, natureza jurídica, qualificação do responsável, situação cadastral, matriz ou filial e porte) sai como um objeto com as chaves `codigo` e `descricao`. Código ausente da tabela de apoio mantém o código e sai com descrição nula; campo sem código sai nulo. As opções do Simples e do MEI continuam saindo só com o código.
+- **RN01.9.** Os filtros usam só os códigos. No resultado, cada código com descrição (CNAE principal e secundários, município, país, motivo da situação cadastral, situação cadastral e matriz ou filial) sai como um objeto com as chaves `codigo` e `descricao`. Código ausente da tabela de apoio mantém o código e sai com descrição nula; campo sem código sai nulo.
+- **RN01.10.** O item da busca não traz os dados da empresa, só o CNPJ básico dela, sem máscara, que leva à consulta da empresa (RN02.5). Os filtros sobre a empresa (porte, capital social, natureza jurídica, Simples/MEI) continuam valendo.
 
-### RF02. Consultar empresa por CNPJ
+### RF02. Consultar estabelecimento e empresa por CNPJ
 
-- **RN02.1.** O CNPJ pode ser informado com ou sem máscara e deve ter 14 dígitos depois de normalizado.
-- **RN02.2.** Os dígitos verificadores são conferidos antes de qualquer consulta ao banco.
-- **RN02.3.** Os códigos de CNAE, município, natureza, motivo e país vêm acompanhados da descrição.
+- **RN02.1.** O CNPJ completo, que identifica o estabelecimento, vai no caminho da URL, obrigatoriamente sem máscara, com 14 caracteres: 12 alfanuméricos (o formato com letras adotado pela Receita em 2026) e 2 dígitos verificadores numéricos. Letra minúscula vale como maiúscula. Ponto, traço ou espaço tornam o CNPJ inválido (`400`). A barra da máscara divide o caminho, então o pedido não casa com nenhuma rota (`404`).
+- **RN02.2.** Os dígitos verificadores do CNPJ completo são conferidos antes de qualquer consulta ao banco. O CNPJ básico não tem dígito verificador próprio (RN02.6).
+- **RN02.3.** Os códigos de CNAE, município, motivo e país (estabelecimento) e de natureza jurídica, qualificação do responsável e porte (empresa) vêm acompanhados da descrição. As opções do Simples e do MEI saem só com o código.
 - **RN02.4.** A ausência de registro no Simples/MEI é comum e não é erro.
+- **RN02.5.** Estabelecimento e empresa são consultados separadamente. O CNPJ completo identifica o estabelecimento, em `/estabelecimentos/{cnpj}`, e o CNPJ básico identifica a empresa, em `/empresas/{cnpjBasico}`. A resposta do estabelecimento tem o mesmo formato de um item da busca do RF01 e não traz a empresa, só o CNPJ básico dela. A consulta do estabelecimento é pelo CNPJ completo: filial inexistente é `404`, mesmo que a matriz exista. Empresa fora da base também é `404`.
+- **RN02.6.** O CNPJ básico vai no caminho da URL, obrigatoriamente sem máscara, com 8 caracteres alfanuméricos. Letra minúscula vale como maiúscula. Ponto, traço ou espaço o tornam inválido (`400`), e um CNPJ completo no lugar dele também. Como não há dígito verificador, só o formato é conferido antes do banco, e caracteres repetidos são aceitos (`00000000` é um CNPJ básico real).
 
 ### RF03. Listar sócios de uma empresa
 
-- **RN03.1.** Os sócios pertencem à empresa, não a um estabelecimento. Por isso matriz e filiais mostram a mesma lista.
+- **RN03.1.** Os sócios pertencem à empresa, não a um estabelecimento. Por isso a lista é consultada pela empresa (CNPJ básico), e não pelo CNPJ da matriz ou de uma filial.
 - **RN03.2.** O tipo do sócio é pessoa jurídica, pessoa física ou estrangeiro.
 - **RN03.3.** O CPF dos sócios pessoa física já vem mascarado da Receita, e a API o mantém assim, sem tentar reconstituí-lo nem aceitá-lo como filtro.
-- **RN03.4.** A validação do CNPJ e os códigos de erro seguem as regras do RF02 (RN02.1 e RN02.2).
+- **RN03.4.** A validação do CNPJ básico e os códigos de erro seguem a RN02.6. Empresa fora da base é `404`.
+- **RN03.5.** A lista não é paginada, porque o quadro societário de uma empresa é curto, e sai ordenada pelo nome do sócio. Sem representante legal, o bloco do representante sai nulo.
 
 ### RF04. Consultar tabelas de códigos
 
