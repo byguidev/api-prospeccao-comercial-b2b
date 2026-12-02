@@ -1,20 +1,14 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.dto;
 
 import com.byguidev.commercial_prospecting_api.dominio.dto.CodigoDescricao;
-import com.byguidev.commercial_prospecting_api.empresa.model.Empresa;
-import com.byguidev.commercial_prospecting_api.empresa.model.constant.PorteEmpresa;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO.ContatoDTO;
-import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO.EmpresaDTO;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO.EnderecoDTO;
-import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO.SimplesDTO;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.constant.MatrizFilial;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.constant.SituacaoCadastral;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Contato;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Endereco;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.EstabelecimentoId;
-import com.byguidev.commercial_prospecting_api.simples.model.Simples;
-import com.byguidev.commercial_prospecting_api.simples.model.constant.OpcaoSN;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -35,30 +29,10 @@ class EstabelecimentoResponseDTOTest {
             Map.of("6201501", "DESENVOLVIMENTO SOB ENCOMENDA", "6202300", "CUSTOMIZAVEL"),
             Map.of("00", "SEM MOTIVO"),
             Map.of("7107", "SAO PAULO"),
-            Map.of("2062", "SOCIEDADE EMPRESARIA LIMITADA"),
-            Map.of("105", "BRASIL"),
-            Map.of("49", "SOCIO-ADMINISTRADOR")
+            Map.of("105", "BRASIL")
     );
 
     private static Estabelecimento estabelecimentoCompleto() {
-        var simples = new Simples();
-        simples.setOpcaoSimples(OpcaoSN.SIM);
-        simples.setDataOpcaoSimples(LocalDate.of(2018, 1, 1));
-        simples.setDataExclusaoSimples(LocalDate.of(2020, 1, 1));
-        simples.setOpcaoMei(OpcaoSN.NAO);
-        simples.setDataOpcaoMei(LocalDate.of(2018, 2, 1));
-        simples.setDataExclusaoMei(LocalDate.of(2019, 2, 1));
-
-        var empresa = new Empresa();
-        empresa.setCnpjBasico("12345678");
-        empresa.setPorteEmpresa(PorteEmpresa.MICROEMPRESA);
-        empresa.setSimples(simples);
-        empresa.setRazaoSocial("ACME LTDA");
-        empresa.setNaturezaJuridica("2062");
-        empresa.setQualificacaoResponsavel("49");
-        empresa.setCapitalSocial(10000.0);
-        empresa.setEnteFederativoResponsavel("UNIAO");
-
         var endereco = new Endereco();
         endereco.setTipoLogradouro("RUA");
         endereco.setLogradouro("DAS FLORES");
@@ -82,7 +56,6 @@ class EstabelecimentoResponseDTOTest {
 
         var e = new Estabelecimento();
         e.setId(new EstabelecimentoId("12345678", "0001", "95"));
-        e.setEmpresa(empresa);
         e.setEndereco(endereco);
         e.setContato(contato);
         e.setIdentificadorMatrizFilial(MatrizFilial.MATRIZ);
@@ -101,19 +74,14 @@ class EstabelecimentoResponseDTOTest {
     @Test
     void mapeiaTodosOsCamposDoEstabelecimento() {
         var esperado = new EstabelecimentoResponseDTO(
-                "12.345.678/0001-95", new CodigoDescricao("1", "Matriz"), "ACME", new CodigoDescricao("02", "Ativa"),
+                "12345678", "0001", "95", new CodigoDescricao("1", "Matriz"), "ACME", new CodigoDescricao("02", "Ativa"),
                 LocalDate.of(2005, 3, 1), new CodigoDescricao("00", "SEM MOTIVO"),
                 "ESPECIAL", LocalDate.of(2006, 4, 1), LocalDate.of(2005, 3, 2),
                 new CodigoDescricao("6201501", "DESENVOLVIMENTO SOB ENCOMENDA"),
                 List.of(new CodigoDescricao("6202300", "CUSTOMIZAVEL"), new CodigoDescricao("6203100", null)),
                 new EnderecoDTO("RUA", "DAS FLORES", "10", "SALA 2", "CENTRO", "01001000", "SP",
                         new CodigoDescricao("7107", "SAO PAULO"), new CodigoDescricao("105", "BRASIL"), "LISBOA"),
-                new ContatoDTO("11", "12345678", "21", "87654321", "31", "11112222", "contato@acme.com"),
-                new EmpresaDTO(new CodigoDescricao("01", "Microempresa"),
-                        new SimplesDTO("S", LocalDate.of(2018, 1, 1), LocalDate.of(2020, 1, 1),
-                                "N", LocalDate.of(2018, 2, 1), LocalDate.of(2019, 2, 1)),
-                        "ACME LTDA", new CodigoDescricao("2062", "SOCIEDADE EMPRESARIA LIMITADA"),
-                        new CodigoDescricao("49", "SOCIO-ADMINISTRADOR"), 10000.0, "UNIAO")
+                new ContatoDTO("11", "12345678", "21", "87654321", "31", "11112222", "contato@acme.com")
         );
 
         assertEquals(esperado, new EstabelecimentoResponseDTO(estabelecimentoCompleto(), DESCRICOES));
@@ -127,8 +95,6 @@ class EstabelecimentoResponseDTOTest {
         assertEquals(new CodigoDescricao("105", null), dto.endereco().pais());
         assertEquals(new CodigoDescricao("00", null), dto.motivoSituacaoCadastral());
         assertEquals(new CodigoDescricao("6201501", null), dto.cnaeFiscalPrincipal());
-        assertEquals(new CodigoDescricao("2062", null), dto.empresa().naturezaJuridica());
-        assertEquals(new CodigoDescricao("49", null), dto.empresa().qualificacaoResponsavel());
     }
 
     @ParameterizedTest
@@ -140,16 +106,12 @@ class EstabelecimentoResponseDTOTest {
         e.getEndereco().setPais(codigo);
         e.setMotivoSituacaoCadastral(codigo);
         e.setCnaeFiscalPrincipal(codigo);
-        e.getEmpresa().setNaturezaJuridica(codigo);
-        e.getEmpresa().setQualificacaoResponsavel(codigo);
 
         var dto = new EstabelecimentoResponseDTO(e, DESCRICOES);
         assertNull(dto.endereco().municipio());
         assertNull(dto.endereco().pais());
         assertNull(dto.motivoSituacaoCadastral());
         assertNull(dto.cnaeFiscalPrincipal());
-        assertNull(dto.empresa().naturezaJuridica());
-        assertNull(dto.empresa().qualificacaoResponsavel());
     }
 
     @Test
@@ -172,35 +134,12 @@ class EstabelecimentoResponseDTOTest {
     }
 
     @Test
-    void empresaSemSimplesTemSimplesNulo() {
+    void enderecoEContatoNulosViramNulos() {
         var e = estabelecimentoCompleto();
-        e.getEmpresa().setSimples(null);
-
-        assertNull(new EstabelecimentoResponseDTO(e, DESCRICOES).empresa().simples());
-    }
-
-    @Test
-    void porteEOpcoesDoSimplesNulosViramNulos() {
-        var e = estabelecimentoCompleto();
-        e.getEmpresa().setPorteEmpresa(null);
-        e.getEmpresa().getSimples().setOpcaoSimples(null);
-        e.getEmpresa().getSimples().setOpcaoMei(null);
-
-        var empresa = new EstabelecimentoResponseDTO(e, DESCRICOES).empresa();
-        assertNull(empresa.porteEmpresa());
-        assertNull(empresa.simples().opcaoSimples());
-        assertNull(empresa.simples().opcaoMei());
-    }
-
-    @Test
-    void empresaEnderecoEContatoNulosViramNulos() {
-        var e = estabelecimentoCompleto();
-        e.setEmpresa(null);
         e.setEndereco(null);
         e.setContato(null);
 
         var dto = new EstabelecimentoResponseDTO(e, DESCRICOES);
-        assertNull(dto.empresa());
         assertNull(dto.endereco());
         assertNull(dto.contato());
     }
@@ -214,7 +153,9 @@ class EstabelecimentoResponseDTOTest {
         e.setIdentificadorMatrizFilial(null);
 
         var dto = new EstabelecimentoResponseDTO(e, DESCRICOES);
-        assertNull(dto.cnpj());
+        assertNull(dto.cnpjBasico());
+        assertNull(dto.cnpjOrdem());
+        assertNull(dto.cnpjDv());
         assertNull(dto.situacaoCadastral());
         assertNull(dto.identificadorMatrizFilial());
     }

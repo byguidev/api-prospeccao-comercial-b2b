@@ -148,7 +148,7 @@ class EstabelecimentoControllerWebMvcTest {
         e.setEndereco(endereco);
         e.setCnaeFiscalSecundaria("6202300,6203100");
         var descricoes = new Descricoes(Map.of("6202300", "CONSULTORIA EM TI"), Map.of(), Map.of("7107", "SAO PAULO"),
-                Map.of(), Map.of(), Map.of());
+                Map.of());
         when(service.buscarEstabelecimentos(any(), any()))
                 .thenReturn(new SliceImpl<>(List.of(new EstabelecimentoResponseDTO(e, descricoes)), PageRequest.of(1, 20), true));
 
@@ -158,7 +158,10 @@ class EstabelecimentoControllerWebMvcTest {
                 .andExpect(jsonPath("$.tamanho").value(20))
                 .andExpect(jsonPath("$.temProxima").value(true))
                 .andExpect(jsonPath("$.conteudo.length()").value(1))
-                .andExpect(jsonPath("$.conteudo[0].cnpj").value("12.345.678/0001-95"))
+                .andExpect(jsonPath("$.conteudo[0].cnpjBasico").value("12345678"))
+                .andExpect(jsonPath("$.conteudo[0].cnpjOrdem").value("0001"))
+                .andExpect(jsonPath("$.conteudo[0].cnpjDv").value("95"))
+                .andExpect(jsonPath("$.conteudo[0].empresa").doesNotExist())
                 .andExpect(jsonPath("$.conteudo[0].identificadorMatrizFilial.codigo").value("1"))
                 .andExpect(jsonPath("$.conteudo[0].identificadorMatrizFilial.descricao").value("Matriz"))
                 .andExpect(jsonPath("$.conteudo[0].situacaoCadastral.codigo").value("02"))

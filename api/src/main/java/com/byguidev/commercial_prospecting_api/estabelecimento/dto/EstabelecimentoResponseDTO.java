@@ -1,18 +1,17 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.dto;
 
-import com.byguidev.commercial_prospecting_api.compartilhado.constant.CodigoEnum;
 import com.byguidev.commercial_prospecting_api.dominio.dto.CodigoDescricao;
-import com.byguidev.commercial_prospecting_api.empresa.model.Empresa;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Contato;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Endereco;
-import com.byguidev.commercial_prospecting_api.simples.model.Simples;
 
 import java.time.LocalDate;
 import java.util.List;
 
 public record EstabelecimentoResponseDTO(
-        String cnpj,
+        String cnpjBasico,
+        String cnpjOrdem,
+        String cnpjDv,
         CodigoDescricao identificadorMatrizFilial,
         String nomeFantasia,
         CodigoDescricao situacaoCadastral,
@@ -24,30 +23,8 @@ public record EstabelecimentoResponseDTO(
         CodigoDescricao cnaeFiscalPrincipal,
         List<CodigoDescricao> cnaeFiscalSecundaria,
         EnderecoDTO endereco,
-        ContatoDTO contato,
-        EmpresaDTO empresa
+        ContatoDTO contato
 ) {
-    public record EmpresaDTO(
-            CodigoDescricao porteEmpresa,
-            SimplesDTO simples,
-            String razaoSocial,
-            CodigoDescricao naturezaJuridica,
-            CodigoDescricao qualificacaoResponsavel,
-            Double capitalSocial,
-            String enteFederativoResponsavel
-    ) {
-    }
-
-    public record SimplesDTO(
-            String opcaoSimples,
-            LocalDate dataOpcaoSimples,
-            LocalDate dataExclusaoSimples,
-            String opcaoMei,
-            LocalDate dataOpcaoMei,
-            LocalDate dataExclusaoMei
-    ) {
-    }
-
     public record EnderecoDTO(
             String tipoLogradouro,
             String logradouro,
@@ -73,12 +50,16 @@ public record EstabelecimentoResponseDTO(
     ) {
     }
 
-    // monta o dto a partir da entidade; o id vira o cnpj formatado.
+    // monta o dto a partir da entidade; o id sai em três campos, sem máscara (juntar e mascarar fica a cargo do
+    // cliente). o cnpj básico leva à empresa (RN02.5).
+    // a empresa não vem junto: ela tem rota própria.
     // campo nulo no banco vira null na resposta, para uma linha incompleta não derrubar a busca inteira.
     // códigos de tabelas de domínio saem com a descrição, que vem de fora porque a entidade guarda só o código.
     public EstabelecimentoResponseDTO(Estabelecimento e, Descricoes d) {
         this(
-                e.getId() == null ? null : e.getId().toString(),
+                e.getId() == null ? null : e.getId().getCnpjBasico(),
+                e.getId() == null ? null : e.getId().getCnpjOrdem(),
+                e.getId() == null ? null : e.getId().getCnpjDv(),
                 CodigoDescricao.de(e.getIdentificadorMatrizFilial()),
                 e.getNomeFantasia(),
                 CodigoDescricao.de(e.getSituacaoCadastral()),
@@ -90,38 +71,7 @@ public record EstabelecimentoResponseDTO(
                 CodigoDescricao.de(e.getCnaeFiscalPrincipal(), d.cnaes()),
                 e.cnaesSecundarios().stream().map(c -> CodigoDescricao.de(c, d.cnaes())).toList(),
                 toEnderecoDTO(e.getEndereco(), d),
-                toContatoDTO(e.getContato()),
-                toEmpresaDTO(e.getEmpresa(), d)
-        );
-    }
-
-    // simples é nulo quando a empresa não tem registro
-    private static EmpresaDTO toEmpresaDTO(Empresa emp, Descricoes d) {
-        if (emp == null) {
-            return null;
-        }
-        return new EmpresaDTO(
-                CodigoDescricao.de(emp.getPorteEmpresa()),
-                toSimplesDTO(emp.getSimples()),
-                emp.getRazaoSocial(),
-                CodigoDescricao.de(emp.getNaturezaJuridica(), d.naturezas()),
-                CodigoDescricao.de(emp.getQualificacaoResponsavel(), d.qualificacoes()),
-                emp.getCapitalSocial(),
-                emp.getEnteFederativoResponsavel()
-        );
-    }
-
-    private static SimplesDTO toSimplesDTO(Simples s) {
-        if (s == null) {
-            return null;
-        }
-        return new SimplesDTO(
-                codigo(s.getOpcaoSimples()),
-                s.getDataOpcaoSimples(),
-                s.getDataExclusaoSimples(),
-                codigo(s.getOpcaoMei()),
-                s.getDataOpcaoMei(),
-                s.getDataExclusaoMei()
+                toContatoDTO(e.getContato())
         );
     }
 
@@ -156,9 +106,5 @@ public record EstabelecimentoResponseDTO(
                 c.getFax(),
                 c.getCorreioEletronico()
         );
-    }
-
-    private static String codigo(CodigoEnum constante) {
-        return constante == null ? null : constante.getCodigo();
     }
 }

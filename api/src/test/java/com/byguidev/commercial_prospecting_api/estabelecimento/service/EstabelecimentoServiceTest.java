@@ -6,16 +6,11 @@ import com.byguidev.commercial_prospecting_api.dominio.dto.CodigoDescricao;
 import com.byguidev.commercial_prospecting_api.dominio.model.Cnae;
 import com.byguidev.commercial_prospecting_api.dominio.model.Motivo;
 import com.byguidev.commercial_prospecting_api.dominio.model.Municipio;
-import com.byguidev.commercial_prospecting_api.dominio.model.Natureza;
 import com.byguidev.commercial_prospecting_api.dominio.model.Pais;
-import com.byguidev.commercial_prospecting_api.dominio.model.Qualificacao;
 import com.byguidev.commercial_prospecting_api.dominio.repository.CnaeRepository;
 import com.byguidev.commercial_prospecting_api.dominio.repository.MotivoRepository;
 import com.byguidev.commercial_prospecting_api.dominio.repository.MunicipioRepository;
-import com.byguidev.commercial_prospecting_api.dominio.repository.NaturezaRepository;
 import com.byguidev.commercial_prospecting_api.dominio.repository.PaisRepository;
-import com.byguidev.commercial_prospecting_api.dominio.repository.QualificacaoRepository;
-import com.byguidev.commercial_prospecting_api.empresa.model.Empresa;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoFiltroRequest;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
@@ -44,7 +39,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -65,13 +59,7 @@ class EstabelecimentoServiceTest {
     MunicipioRepository municipioRepository;
 
     @Mock
-    NaturezaRepository naturezaRepository;
-
-    @Mock
     PaisRepository paisRepository;
-
-    @Mock
-    QualificacaoRepository qualificacaoRepository;
 
     @Mock
     SpecificationFluentQuery<Estabelecimento> consulta;
@@ -82,12 +70,11 @@ class EstabelecimentoServiceTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     void setUp() {
         service = new EstabelecimentoService(repository, cnaeRepository, motivoRepository, municipioRepository,
-                naturezaRepository, paisRepository, qualificacaoRepository, new PaginacaoProperties(20, 100));
-        // o repositório entrega a consulta fluente ao lambda do service, que pede a fatia
-        when(repository.findBy(any(Specification.class), any(Function.class)))
+                paisRepository, new PaginacaoProperties(20, 100));
+        // o repositório entrega a consulta fluente ao lambda do service, que pede a fatia.
+        // lenient: os testes da consulta por cnpj não passam pelo findBy
+        lenient().when(repository.findBy(any(Specification.class), any(Function.class)))
                 .thenAnswer(inv -> ((Function) inv.getArgument(1)).apply(consulta));
-        // a consulta pede empresa e simples junto e devolve ela mesma, para seguir encadeando
-        lenient().when(consulta.project(anyCollection())).thenReturn(consulta);
         // lenient: alguns testes trocam a fatia devolvida
         lenient().when(consulta.slice(any(Pageable.class))).thenReturn(new SliceImpl<>(List.of()));
     }
@@ -141,17 +128,12 @@ class EstabelecimentoServiceTest {
         var fatia = service.buscarEstabelecimentos(semFiltros(), new PaginacaoRequest(null, null));
 
         assertEquals(1, fatia.getContent().size());
-        assertEquals("12.345.678/0001-95", fatia.getContent().getFirst().cnpj());
+        assertEquals("12345678", fatia.getContent().getFirst().cnpjBasico());
+        assertEquals("0001", fatia.getContent().getFirst().cnpjOrdem());
+        assertEquals("95", fatia.getContent().getFirst().cnpjDv());
         assertEquals(new CodigoDescricao("02", "Ativa"), fatia.getContent().getFirst().situacaoCadastral());
         assertEquals(0, fatia.getNumber());
         assertTrue(fatia.hasNext());
-    }
-
-    @Test
-    void carregaEmpresaESimplesNaMesmaConsulta() {
-        pageableUsado(new PaginacaoRequest(null, null));
-
-        verify(consulta).project(List.of("empresa", "empresa.simples"));
     }
 
     private static Estabelecimento estabelecimentoEm(String municipio) {
@@ -164,16 +146,12 @@ class EstabelecimentoServiceTest {
     }
 
     private static Estabelecimento estabelecimentoComCodigos(String cnaePrincipal, String cnaesSecundarios, String motivo,
-                                                             String municipio, String pais, String natureza, String qualificacao) {
+                                                             String municipio, String pais) {
         var e = estabelecimentoEm(municipio);
         e.getEndereco().setPais(pais);
         e.setCnaeFiscalPrincipal(cnaePrincipal);
         e.setCnaeFiscalSecundaria(cnaesSecundarios);
         e.setMotivoSituacaoCadastral(motivo);
-        var empresa = new Empresa();
-        empresa.setNaturezaJuridica(natureza);
-        empresa.setQualificacaoResponsavel(qualificacao);
-        e.setEmpresa(empresa);
         return e;
     }
 
@@ -198,25 +176,11 @@ class EstabelecimentoServiceTest {
         return m;
     }
 
-    private static Natureza natureza(String codigo, String descricao) {
-        var n = new Natureza();
-        n.setCodigo(codigo);
-        n.setDescricao(descricao);
-        return n;
-    }
-
     private static Pais pais(String codigo, String descricao) {
         var p = new Pais();
         p.setCodigo(codigo);
         p.setDescricao(descricao);
         return p;
-    }
-
-    private static Qualificacao qualificacao(String codigo, String descricao) {
-        var q = new Qualificacao();
-        q.setCodigo(codigo);
-        q.setDescricao(descricao);
-        return q;
     }
 
     private Slice<EstabelecimentoResponseDTO> buscarComResultado(Estabelecimento... estabelecimentos) {
@@ -232,14 +196,11 @@ class EstabelecimentoServiceTest {
         when(motivoRepository.findAllById(List.of("00"))).thenReturn(List.of(motivo("00", "SEM MOTIVO")));
         when(municipioRepository.findAllById(List.of("7107", "6291")))
                 .thenReturn(List.of(municipio("7107", "SAO PAULO"), municipio("6291", "CAMPINAS")));
-        when(naturezaRepository.findAllById(List.of("2062"))).thenReturn(List.of(natureza("2062", "LIMITADA")));
         when(paisRepository.findAllById(List.of("105"))).thenReturn(List.of(pais("105", "BRASIL")));
-        when(qualificacaoRepository.findAllById(List.of("49", "05")))
-                .thenReturn(List.of(qualificacao("49", "SOCIO-ADMINISTRADOR"), qualificacao("05", "ADMINISTRADOR")));
 
         var fatia = buscarComResultado(
-                estabelecimentoComCodigos("6201501", "6202300", "00", "7107", "105", "2062", "49"),
-                estabelecimentoComCodigos("4711302", "6201501,6202300", "00", "6291", "105", "2062", "05"));
+                estabelecimentoComCodigos("6201501", "6202300", "00", "7107", "105"),
+                estabelecimentoComCodigos("4711302", "6201501,6202300", "00", "6291", "105"));
 
         var primeiro = fatia.getContent().get(0);
         var segundo = fatia.getContent().get(1);
@@ -251,8 +212,6 @@ class EstabelecimentoServiceTest {
         assertEquals(new CodigoDescricao("7107", "SAO PAULO"), primeiro.endereco().municipio());
         assertEquals(new CodigoDescricao("6291", "CAMPINAS"), segundo.endereco().municipio());
         assertEquals(new CodigoDescricao("105", "BRASIL"), segundo.endereco().pais());
-        assertEquals(new CodigoDescricao("2062", "LIMITADA"), primeiro.empresa().naturezaJuridica());
-        assertEquals(new CodigoDescricao("05", "ADMINISTRADOR"), segundo.empresa().qualificacaoResponsavel());
     }
 
     @Test
@@ -290,7 +249,6 @@ class EstabelecimentoServiceTest {
 
         buscarComResultado(estabelecimentoEm(null), semEndereco);
 
-        verifyNoInteractions(cnaeRepository, motivoRepository, municipioRepository,
-                naturezaRepository, paisRepository, qualificacaoRepository);
+        verifyNoInteractions(cnaeRepository, motivoRepository, municipioRepository, paisRepository);
     }
 }
