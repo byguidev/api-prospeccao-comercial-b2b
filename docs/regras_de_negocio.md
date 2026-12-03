@@ -13,7 +13,7 @@ Aqui ficam só as regras que valem independente da tecnologia. O como e o porqu�
 | Consulta | RF01. Buscar empresas por critérios | RN01.1 a RN01.10 |
 | Consulta | RF02. Consultar estabelecimento e empresa por CNPJ | RN02.1 a RN02.6 |
 | Consulta | RF03. Listar sócios de uma empresa | RN03.1 a RN03.5 |
-| Consulta | RF04. Consultar tabelas de códigos | RN04.1 a RN04.3 |
+| Consulta | RF04. Consultar tabelas de códigos | RN04.1 a RN04.5 |
 | Consulta | RF05. Exportar resultado de busca em CSV | RN05.1 a RN05.4 |
 | Carga de dados | RF06. Atualizar a base com a competência mais recente | RN06.1 a RN06.9 |
 | Carga de dados | RF07. Tratar os arquivos de uma competência | RN07.1 a RN07.9 |
@@ -58,7 +58,9 @@ Aqui ficam só as regras que valem independente da tecnologia. O como e o porqu�
 
 - **RN04.1.** As tabelas disponíveis são CNAE, município, natureza jurídica, qualificação de sócio, país e motivo da situação cadastral.
 - **RN04.2.** A listagem é paginada (RNF02), e a busca textual é opcional.
-- **RN04.3.** Como essas tabelas mudam pouco, a API pode mantê-las em cache até a próxima carga (RF08).
+- **RN04.3.** Como essas tabelas mudam pouco, a API pode mantê-las em cache até a próxima carga (RF08). O cache é renovado por prazo, e a [decisão 0004](decisoes/0004-tabelas-de-codigos-em-cache-com-busca-em-memoria.md) explica a escolha.
+- **RN04.4.** A busca textual ignora acentos e maiúsculas e traz as descrições que contêm o texto informado. Busca em branco não filtra.
+- **RN04.5.** A ordenação é sempre pelo código e não pode ser alterada pelo cliente.
 
 ### RF05. Exportar resultado de busca em CSV
 

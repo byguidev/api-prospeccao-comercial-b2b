@@ -51,7 +51,7 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 | RF01 | Buscar empresas por critérios | Usuário comercial, sistema integrador | Essencial | Implementado |
 | RF02 | Consultar estabelecimento e empresa por CNPJ | Usuário comercial, sistema integrador | Essencial | Implementado |
 | RF03 | Listar sócios de uma empresa | Usuário comercial, sistema integrador | Essencial | Implementado |
-| RF04 | Consultar tabelas de códigos | Usuário comercial, sistema integrador | Desejável | Pendente |
+| RF04 | Consultar tabelas de códigos | Usuário comercial, sistema integrador | Desejável | Implementado |
 | RF05 | Exportar resultado de busca em CSV | Usuário comercial | Desejável | Pendente |
 | RF06 | Atualizar a base com a competência mais recente | Agendador de tarefas | Essencial | Implementado |
 | RF07 | Tratar os arquivos de uma competência | Administrador | Essencial | Implementado |
@@ -63,7 +63,7 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 | Código | Requisito | Categoria | Situação |
 |---|---|---|---|
 | RNF01 | Tempo de resposta das buscas mais comuns | Desempenho | Implementado |
-| RNF02 | Paginação obrigatória de listagens | Desempenho | Parcial |
+| RNF02 | Paginação obrigatória de listagens | Desempenho | Implementado |
 | RNF03 | Nenhuma consulta varre a tabela inteira | Desempenho | Parcial |
 | RNF04 | API somente leitura | Segurança | Implementado |
 | RNF05 | Atualização mensal idempotente | Confiabilidade | Implementado |
@@ -76,7 +76,6 @@ A API só lê os dados. Ela entrega as informações como a Receita as publica e
 O que falta nos requisitos *Parcial*, e a medição que ainda não foi feita:
 
 - **RNF01:** só a busca por CNAE + UF + situação tem medição (60 ms na base completa). As buscas só por UF e só por situação ainda não foram medidas.
-- **RNF02:** falta o RF04. O RF03 não é paginado por decisão (RN03.5).
 - **RNF03:** as consultas do RF03 têm índice em `indices.sql`, mas sem `EXPLAIN` conferido na base completa. O RF05 ainda não existe.
 - **RNF06:** o `GlobalExceptionHandler` padroniza os erros de validação e de CNPJ como `{"campo": "mensagem"}`, mas o formato não traz o código do erro. Erros não previstos (banco fora do ar, código desconhecido num enum) e erros de rota (o `404` de rota inexistente e o `400` do Tomcat para `%2F`) caem no tratamento padrão do Spring Boot, em outro formato.
 - **RNF07:** nenhuma configuração define `server.address`, então a API escuta em todas as interfaces. Falta `server.address=127.0.0.1` no `application.properties`.
@@ -157,14 +156,23 @@ O que falta nos requisitos *Parcial*, e a medição que ainda não foi feita:
 
 - **Ator:** usuário comercial, sistema integrador.
 - **Necessidade:** os filtros do RF01 usam códigos (CNAE, município, natureza jurídica etc.). Um front-end precisa dos pares código e descrição para montar os campos de seleção, e o usuário precisa poder pesquisar pela descrição.
-- **Entradas:** tabela escolhida (CNAE, município, natureza jurídica, qualificação de sócio, país ou motivo da situação cadastral), página, tamanho da página e, opcionalmente, um texto de busca.
-- **Processamento:** consulta a tabela escolhida, aplicando a busca textual quando informada.
-- **Saída:** página com os pares código e descrição.
+- **Entradas:** tabela escolhida (CNAE, município, natureza jurídica, qualificação de sócio, país ou motivo da situação cadastral), página, tamanho da página e, opcionalmente, um texto de busca. A tabela vai no caminho da URL (`/dominios/cnaes`, `/dominios/municipios`, `/dominios/naturezas`, `/dominios/qualificacoes`, `/dominios/paises` e `/dominios/motivos`), e o texto de busca no parâmetro `busca`.
+- **Processamento:** consulta a tabela escolhida, aplicando a busca textual quando informada, e ordena pelo código.
+- **Saída:** página com os pares código e descrição, com o tamanho aplicado e a indicação de que existe próxima página, como no RF01.
+- **Tratamento de erros e exceções:**
+  - Tabela que não está na lista: a API responde `404` e informa os nomes válidos.
+  - Texto de busca com mais de 100 caracteres ou página negativa: a API responde `400` com o campo problemático.
+  - Tamanho de página acima do máximo configurado: a API limita ao máximo e informa na resposta o tamanho aplicado.
+  - Tabela ainda sem dados (base sem carga): a resposta é uma lista vazia, sem erro.
 - **Aceite:**
   - Dado a tabela de CNAE, quando busco o texto "transporte", então vêm só os códigos cuja descrição contém o texto.
+  - Dado o município `SAO PAULO`, quando busco "são paulo", então ele aparece (RN04.4).
   - Quando peço um tamanho de página acima do máximo, então o tamanho é limitado ao máximo (RNF02).
-- **Regras de negócio:** RN04.1 a RN04.3.
+  - Quando peço uma tabela que não existe, então a resposta é `404`.
+- **Regras de negócio:** RN04.1 a RN04.5.
 - **Requisitos relacionados:** RF01, RNF02.
+- **Decisão técnica:** [0004 — Tabelas de códigos em cache, com busca em memória](decisoes/0004-tabelas-de-codigos-em-cache-com-busca-em-memoria.md).
+- **Limitação conhecida:** a tabela de municípios da Receita não traz a UF, então municípios com o mesmo nome em estados diferentes saem iguais.
 
 #### RF05. Exportar resultado de busca em CSV
 
