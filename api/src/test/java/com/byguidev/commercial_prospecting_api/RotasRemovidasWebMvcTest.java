@@ -1,5 +1,6 @@
 package com.byguidev.commercial_prospecting_api;
 
+import com.byguidev.commercial_prospecting_api.dominio.service.DominioService;
 import com.byguidev.commercial_prospecting_api.empresa.service.EmpresaService;
 import com.byguidev.commercial_prospecting_api.estabelecimento.service.EstabelecimentoService;
 import com.byguidev.commercial_prospecting_api.socio.service.SocioService;
@@ -29,6 +30,9 @@ class RotasRemovidasWebMvcTest {
 
     @MockitoBean
     SocioService socioService;
+
+    @MockitoBean
+    DominioService dominioService;
 
     // /empresas listava a tabela inteira sem paginação e /socios/{cnpj} virou /empresas/{cnpjBasico}/socios
     @ParameterizedTest
