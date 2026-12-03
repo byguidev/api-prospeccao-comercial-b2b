@@ -18,7 +18,6 @@ import com.byguidev.commercial_prospecting_api.estabelecimento.model.embedded.Es
 import com.byguidev.commercial_prospecting_api.estabelecimento.repository.EstabelecimentoRepository;
 import com.byguidev.commercial_prospecting_api.estabelecimento.specification.EstabelecimentoSpecification;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Slice;
 import org.springframework.data.domain.Sort;
@@ -45,7 +44,7 @@ public class EstabelecimentoService {
     // a resposta não traz a empresa, então ela não é carregada; os filtros sobre ela ainda fazem o join no where
     public Slice<EstabelecimentoResponseDTO> buscarEstabelecimentos(EstabelecimentoFiltroRequest filtros, PaginacaoRequest paginacao) {
         Specification<Estabelecimento> spec = EstabelecimentoSpecification.comFiltros(filtros);
-        Pageable pageable = montarPageable(paginacao);
+        Pageable pageable = paginacao.paraPageable(paginacaoProperties, ORDEM_CNPJ);
         Slice<Estabelecimento> fatia = repository.findBy(spec, q -> q.slice(pageable));
         Descricoes descricoes = buscarDescricoes(fatia.getContent());
         return fatia.map(e -> new EstabelecimentoResponseDTO(e, descricoes));
@@ -70,12 +69,5 @@ public class EstabelecimentoService {
                 DescricoesDominio.de(municipioRepository, enderecos.stream().map(Endereco::getMunicipio)),
                 DescricoesDominio.de(paisRepository, enderecos.stream().map(Endereco::getPais))
         );
-    }
-
-    // tamanho acima do máximo é limitado; o tamanho aplicado aparece no campo tamanho da resposta
-    private Pageable montarPageable(PaginacaoRequest paginacao) {
-        int page = paginacao.page() == null ? 0 : paginacao.page();
-        int size = paginacao.size() == null ? paginacaoProperties.tamanhoPadrao() : paginacao.size();
-        return PageRequest.of(page, Math.min(size, paginacaoProperties.tamanhoMaximo()), ORDEM_CNPJ);
     }
 }
