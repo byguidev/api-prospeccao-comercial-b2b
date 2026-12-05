@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.byguidev.commercial_prospecting_api.situacao.service.SituacaoService;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -44,7 +45,7 @@ class SituacaoControllerWebMvcTest {
         var registros = new TreeMap<>(Map.of("empresas", 66L, "cnaes", 1359L));
         when(service.consultar()).thenReturn(new SituacaoResponseDTO(SituacaoCarga.CONCLUIDA, "2026-11",
                 OffsetDateTime.parse("2026-11-20T02:00:12-03:00"), OffsetDateTime.parse("2026-11-20T05:41:37-03:00"),
-                registros));
+                registros, List.of("idx_socio_cnpj_basico")));
 
         mvc.perform(get("/situacao"))
                 .andExpect(status().isOk())
@@ -53,13 +54,14 @@ class SituacaoControllerWebMvcTest {
                 .andExpect(jsonPath("$.registros.empresas").value(66))
                 .andExpect(jsonPath("$.registros.cnaes").value(1359))
                 // RN09.1: nada além destes campos (sem assinatura dos arquivos, caminhos nem dados de conexão)
-                .andExpect(jsonPath("$.length()").value(5));
+                .andExpect(jsonPath("$.indicesAusentes[0]").value("idx_socio_cnpj_basico"))
+                .andExpect(jsonPath("$.length()").value(6));
     }
 
     @Test
     void cargaIncompletaDevolve200() throws Exception {
         when(service.consultar()).thenReturn(new SituacaoResponseDTO(SituacaoCarga.INCOMPLETA, "2026-11",
-                OffsetDateTime.parse("2026-11-20T02:00:12-03:00"), null, null));
+                OffsetDateTime.parse("2026-11-20T02:00:12-03:00"), null, null, null));
 
         mvc.perform(get("/situacao"))
                 .andExpect(status().isOk())

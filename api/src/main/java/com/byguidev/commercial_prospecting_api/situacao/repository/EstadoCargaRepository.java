@@ -4,6 +4,8 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
 
 import java.time.OffsetDateTime;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Optional;
 import java.util.TreeMap;
 
@@ -48,6 +50,14 @@ public class EstadoCargaRepository {
                     .list();
         }
         return contagens;
+    }
+
+    // índices de busca esperados que não existem no banco (RN09.4), na ordem da lista
+    public List<String> indicesAusentes() {
+        var existentes = new HashSet<>(jdbc.sql("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'")
+                .query(String.class)
+                .list());
+        return IndicesDeBusca.ESPERADOS.stream().filter(nome -> !existentes.contains(nome)).toList();
     }
 
     private boolean existe(String tabela) {
