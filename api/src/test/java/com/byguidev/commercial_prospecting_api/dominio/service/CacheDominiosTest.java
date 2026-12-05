@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.times;
@@ -107,6 +108,23 @@ class CacheDominiosTest {
 
         assertEquals("4930201", cache.itens(TabelaDominio.CNAES).getFirst().codigoDescricao().codigo());
         assertEquals("7107", cache.itens(TabelaDominio.MUNICIPIOS).getFirst().codigoDescricao().codigo());
+    }
+
+    @Test
+    void descricoesDevolveOMapaCodigoParaDescricaoSemItensSemDescricao() {
+        when(cnaeRepository.findAll()).thenReturn(List.of(cnae("4930201", "Transporte"), cnae("4930202", null)));
+
+        assertEquals(Map.of("4930201", "Transporte"), cache.descricoes(TabelaDominio.CNAES));
+    }
+
+    @Test
+    void descricoesReaproveitaOCache() {
+        when(cnaeRepository.findAll()).thenReturn(List.of(cnae("4930201", "Transporte")));
+
+        cache.descricoes(TabelaDominio.CNAES);
+        cache.descricoes(TabelaDominio.CNAES);
+
+        verify(cnaeRepository, times(1)).findAll();
     }
 
     private static Cnae cnae(String codigo, String descricao) {

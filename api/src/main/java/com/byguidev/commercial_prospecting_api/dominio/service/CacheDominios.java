@@ -16,6 +16,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -80,6 +81,18 @@ public class CacheDominios {
             guardadas.put(tabela, new Guardada(itens, agora.plus(validade)));
         }
         return itens;
+    }
+
+    // código -> descrição de uma tabela inteira, para quem precisa de muitas descrições de uma vez (exportação do RF05)
+    // sem consultar o banco no meio do que está fazendo. item sem descrição fica de fora, como no DescricoesDominio
+    public Map<String, String> descricoes(TabelaDominio tabela) {
+        Map<String, String> descricoes = new HashMap<>();
+        for (ItemDominio item : itens(tabela)) {
+            if (item.codigoDescricao().descricao() != null) {
+                descricoes.putIfAbsent(item.codigoDescricao().codigo(), item.codigoDescricao().descricao());
+            }
+        }
+        return descricoes;
     }
 
     // switch sem default: uma tabela nova no enum sem repositório aqui não compila
