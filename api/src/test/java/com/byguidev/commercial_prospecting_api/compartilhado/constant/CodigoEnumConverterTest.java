@@ -24,8 +24,6 @@ import java.util.stream.Stream;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // a classe base é abstrata, então os casos gerais usam o converter de SituacaoCadastral
 class CodigoEnumConverterTest {
@@ -58,11 +56,11 @@ class CodigoEnumConverterTest {
         assertNull(converter.convertToEntityAttribute(codigo));
     }
 
+    // RN01.9: um código novo da Receita não derruba a página inteira; o campo sai nulo e o log avisa
     @Test
-    void codigoInexistenteLancaIllegalArgumentException() {
-        var erro = assertThrows(IllegalArgumentException.class, () -> converter.convertToEntityAttribute("99"));
-        assertTrue(erro.getMessage().contains("'99'"));
-        assertTrue(erro.getMessage().contains("SituacaoCadastral"));
+    void codigoInexistenteViraNuloSemLancar() {
+        assertNull(converter.convertToEntityAttribute("99"));
+        assertNull(converter.convertToEntityAttribute(" 99 "));
     }
 
     static Stream<Arguments> converters() {
