@@ -67,14 +67,14 @@ class DominioControllerWebMvcTest {
 
         mvc.perform(get("/dominios/empresas"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.tabela").exists());
+                .andExpect(jsonPath("$.erros[?(@.campo == 'tabela')]").exists());
     }
 
     @Test
     void buscaAcimaDe100CaracteresDevolve400() throws Exception {
         mvc.perform(get("/dominios/cnaes").param("busca", "a".repeat(101)))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.busca").value("busca deve ter no máximo 100 caracteres"));
+                .andExpect(jsonPath("$.erros[?(@.campo == 'busca')].mensagem").value("busca deve ter no máximo 100 caracteres"));
 
         verifyNoInteractions(service);
     }
@@ -83,7 +83,7 @@ class DominioControllerWebMvcTest {
     void paginaNegativaDevolve400() throws Exception {
         mvc.perform(get("/dominios/cnaes").param("page", "-1"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.page").value("page deve ser >= 0"));
+                .andExpect(jsonPath("$.erros[?(@.campo == 'page')].mensagem").value("page deve ser >= 0"));
     }
 
     // RNF04: só leitura

@@ -50,7 +50,7 @@ class EmpresaControllerWebMvcTest {
 
         mvc.perform(get(URL + "11.222.333"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.cnpjBasico").value("cnpj básico deve ter 8 caracteres, sem máscara"));
+                .andExpect(jsonPath("$.erros[?(@.campo == 'cnpjBasico')].mensagem").value("cnpj básico deve ter 8 caracteres, sem máscara"));
     }
 
     @Test
@@ -60,6 +60,6 @@ class EmpresaControllerWebMvcTest {
 
         mvc.perform(get(URL + "11222333"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.cnpjBasico").value("cnpj básico não encontrado na base"));
+                .andExpect(jsonPath("$.erros[?(@.campo == 'cnpjBasico')].mensagem").value("cnpj básico não encontrado na base"));
     }
 }

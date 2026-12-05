@@ -218,7 +218,8 @@ class EstabelecimentoControllerWebMvcTest {
 
         mvc.perform(requisicao)
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$['" + campo + "']").exists());
+                .andExpect(jsonPath("$.codigo").value("PARAMETRO_INVALIDO"))
+                .andExpect(jsonPath("$.erros[?(@.campo == '" + campo + "')]").exists());
 
         verifyNoInteractions(service);
     }
@@ -227,7 +228,7 @@ class EstabelecimentoControllerWebMvcTest {
     void capitalSocialInvertidoDevolve400() throws Exception {
         mvc.perform(get(URL).param("capitalSocialDe", "500").param("capitalSocialAte", "100"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.capitalSocialValido")
+                .andExpect(jsonPath("$.erros[?(@.campo == 'capitalSocialValido')].mensagem")
                         .value("capitalSocialAte deve ser maior ou igual a capitalSocialDe"));
     }
 
@@ -235,15 +236,15 @@ class EstabelecimentoControllerWebMvcTest {
     void datasInvertidasDevolvem400() throws Exception {
         mvc.perform(get(URL).param("dataInicioAtividadeDe", "2020-01-01").param("dataInicioAtividadeAte", "2019-01-01"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.dataInicioAtividadeValida").exists());
+                .andExpect(jsonPath("$.erros[?(@.campo == 'dataInicioAtividadeValida')]").exists());
     }
 
     @Test
     void variosErrosDosFiltrosVoltamJuntosNoMesmoCorpo() throws Exception {
         mvc.perform(get(URL).param("uf", "XX").param("municipio", "1"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.uf").value("uf inexistente"))
-                .andExpect(jsonPath("$.municipio").value("município deve ter 4 dígitos"));
+                .andExpect(jsonPath("$.erros[?(@.campo == 'uf')].mensagem").value("uf inexistente"))
+                .andExpect(jsonPath("$.erros[?(@.campo == 'municipio')].mensagem").value("município deve ter 4 dígitos"));
 
         verify(service, never()).buscarEstabelecimentos(any(), any());
     }
@@ -252,8 +253,8 @@ class EstabelecimentoControllerWebMvcTest {
     void variosErrosDaPaginacaoVoltamJuntosNoMesmoCorpo() throws Exception {
         mvc.perform(get(URL).param("page", "-1").param("size", "0"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.page").value("page deve ser >= 0"))
-                .andExpect(jsonPath("$.size").value("size deve ser >= 1"));
+                .andExpect(jsonPath("$.erros[?(@.campo == 'page')].mensagem").value("page deve ser >= 0"))
+                .andExpect(jsonPath("$.erros[?(@.campo == 'size')].mensagem").value("size deve ser >= 1"));
     }
 
     // comportamento atual: cada @ModelAttribute é validado em separado e o primeiro que falha encerra a requisição.
@@ -262,8 +263,8 @@ class EstabelecimentoControllerWebMvcTest {
     void erroNosFiltrosEscondeOErroDaPaginacao() throws Exception {
         mvc.perform(get(URL).param("uf", "XX").param("page", "-1"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.uf").exists())
-                .andExpect(jsonPath("$.page").doesNotExist());
+                .andExpect(jsonPath("$.erros[?(@.campo == 'uf')]").exists())
+                .andExpect(jsonPath("$.erros[?(@.campo == 'page')]").doesNotExist());
     }
 
     @Test
@@ -295,7 +296,7 @@ class EstabelecimentoControllerWebMvcTest {
 
         mvc.perform(get(URL + "/11222333000182"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.cnpj").value("cnpj com dígito verificador inválido"));
+                .andExpect(jsonPath("$.erros[?(@.campo == 'cnpj')].mensagem").value("cnpj com dígito verificador inválido"));
     }
 
     @Test
@@ -305,6 +306,7 @@ class EstabelecimentoControllerWebMvcTest {
 
         mvc.perform(get(URL + "/11222333000181"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.cnpj").value("cnpj não encontrado na base"));
+                .andExpect(jsonPath("$.erros[?(@.campo == 'cnpj')].mensagem").value("cnpj não encontrado na base"));
     }
+
 }
