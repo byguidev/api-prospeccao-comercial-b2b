@@ -50,12 +50,13 @@ class FakeBanco:
     """Banco em memória com a mesma interface de Banco; registra o que foi feito."""
 
     def __init__(self, atual=None, contagens=None, ausentes=(), falha_em=None, objetos_pendentes=(), pausa=0.0,
-                 orfaos=None, descartes=None, indices_criados=False, indices_falham=False):
+                 orfaos=None, descartes=None, indices_criados=False, indices_falham=False, contagens_gravadas=None):
         self.eventos: list = []
         self.indices_criados = indices_criados  # o que aplicar_indices devolve: criou algo?
         self.indices_falham = indices_falham
         self.orfaos = dict(orfaos or {})  # órfãos por tabela que a carga vai trazer nos CSVs
         self.descartes = dict(descartes or {})
+        self.contagens_gravadas = dict(contagens_gravadas) if contagens_gravadas else None  # carga_contagens
         self.atual = atual
         self.tabelas = dict(contagens or {t: 0 for t in LOAD_ORDER})
         self.carregados: set[str] = set()
@@ -85,6 +86,7 @@ class FakeBanco:
         self.tabelas = {t: 0 for t in LOAD_ORDER}
         self.carregados = set()
         self.descartes = {}
+        self.contagens_gravadas = None
         self.atual = EstadoCarga(competencia, assinatura, "carregando")
 
     def descartados(self, competencia): return dict(self.descartes)
@@ -99,6 +101,7 @@ class FakeBanco:
 
     def registrar_inicio(self, competencia, assinatura):
         self.eventos.append("registrar_inicio")
+        self.contagens_gravadas = None
         self.atual = EstadoCarga(competencia, assinatura, "carregando")
 
     def desmontar(self, tabelas):
@@ -129,13 +132,21 @@ class FakeBanco:
             with self._lock:
                 self._ativos -= 1
 
-    def concluir(self, competencia):
+    def concluir(self, competencia, contagens):
         self.eventos.append("concluir")
+        self.contagens_gravadas = dict(contagens)
         self.atual = EstadoCarga(competencia, self.atual.assinatura, "concluida")
 
-    def adotar(self, competencia, assinatura):
+    def adotar(self, competencia, assinatura, contagens):
         self.eventos.append("adotar")
+        self.contagens_gravadas = dict(contagens)
         self.atual = EstadoCarga(competencia, assinatura, "concluida")
+
+    def tem_contagens(self, competencia): return self.contagens_gravadas is not None
+
+    def gravar_contagens(self, competencia, contagens):
+        self.eventos.append("gravar_contagens")
+        self.contagens_gravadas = dict(contagens)
 
     def cargas(self):
         return [e[1] for e in self.eventos if isinstance(e, tuple) and e[0] == "carga"]
@@ -430,6 +441,56 @@ class CarregarTest(unittest.TestCase):
         self.assertNotIn("truncate", banco.eventos)
 
 
+    # ---- contagens por tabela, gravadas para a API informar a situação da base (RF09)
+
+    def test_completed_load_records_report_counts(self):
+        banco = FakeBanco()
+        self.run_carga(banco)
+        self.assertEqual(banco.contagens_gravadas, ESPERADO)
+
+    def test_recorded_counts_discount_the_discarded_orphans(self):
+        banco = FakeBanco(orfaos={"simples": 1})
+        self.run_carga(banco)
+        self.assertEqual(banco.contagens_gravadas, {**ESPERADO, "simples": ESPERADO["simples"] - 1})
+
+    def test_adopted_load_records_the_counts(self):
+        banco = FakeBanco(atual=None, contagens=ESPERADO)
+        self.run_carga(banco)
+        self.assertEqual(banco.contagens_gravadas, ESPERADO)
+
+    def test_nothing_to_load_fills_in_missing_counts(self):
+        banco = FakeBanco(atual=EstadoCarga(COMPETENCIA, ASSINATURA, "concluida"), contagens=ESPERADO,
+                          descartes={"simples": 1})
+        self.assertEqual(self.run_carga(banco), "ja_carregada")
+        self.assertEqual(banco.contagens_gravadas, {**ESPERADO, "simples": ESPERADO["simples"] - 1})
+
+    def test_nothing_to_load_does_not_rewrite_existing_counts(self):
+        banco = FakeBanco(atual=EstadoCarga(COMPETENCIA, ASSINATURA, "concluida"), contagens=ESPERADO,
+                          contagens_gravadas=ESPERADO)
+        self.run_carga(banco)
+        self.assertNotIn("gravar_contagens", banco.eventos)
+
+    def test_count_mismatch_does_not_record_counts(self):
+        banco = FakeBanco()
+        original = banco.carregar_arquivo
+
+        def carrega_a_menos(tabela, colunas, csv, competencia):
+            original(tabela, colunas, csv, competencia)
+            if csv.name == "Socios0.csv":
+                banco.tabelas["socios"] -= 1
+
+        banco.carregar_arquivo = carrega_a_menos
+        with self.assertRaises(LoadError):
+            self.run_carga(banco)
+        self.assertIsNone(banco.contagens_gravadas)
+
+    def test_restarting_a_load_clears_the_recorded_counts(self):
+        banco = FakeBanco(atual=EstadoCarga("2026-10", "outra", "concluida"), contagens={t: 99 for t in LOAD_ORDER},
+                          contagens_gravadas={t: 99 for t in LOAD_ORDER})
+        self.run_carga(banco)
+        self.assertEqual(banco.contagens_gravadas, ESPERADO)  # as de 2026-10 não sobraram, só as da carga nova
+
+
 class PlanTest(unittest.TestCase):
     def test_load_order_covers_all_layouts(self):
         self.assertEqual(set(LOAD_ORDER), set(LAYOUTS))
@@ -491,6 +552,41 @@ class BancoSqlTest(unittest.TestCase):
         call = self.capture("restaurar", "empresas", "x'; DROP TABLE empresas; --")
         self.assertIn("x''; DROP TABLE empresas; --", call.args[0])  # aspas escapadas: vira texto, não comando
         self.assertEqual(call.kwargs["settings"]["maintenance_work_mem"], "1GB")
+
+    def test_conclusion_marks_status_and_records_counts_in_one_transaction(self):
+        contagens = {t: i + 1 for i, t in enumerate(LOAD_ORDER)}
+        sql = self.capture("concluir", COMPETENCIA, contagens).args[0]
+        self.assertTrue(sql.startswith("BEGIN;") and sql.rstrip().endswith("COMMIT;"))
+        self.assertIn(f"UPDATE carga_status SET status = 'concluida', concluido_em = now() WHERE competencia = '{COMPETENCIA}'", sql)
+        self.assertIn(f"DELETE FROM carga_contagens WHERE competencia = '{COMPETENCIA}'", sql)
+        for tabela, qtd in contagens.items():
+            self.assertIn(f"('{COMPETENCIA}', '{tabela}', {qtd})", sql)
+
+    def test_adoption_registers_status_and_counts_in_one_transaction(self):
+        sql = self.capture("adotar", COMPETENCIA, ASSINATURA, dict(ESPERADO)).args[0]
+        self.assertTrue(sql.startswith("BEGIN;") and sql.rstrip().endswith("COMMIT;"))
+        self.assertIn("'concluida', now()", sql)
+        self.assertIn("DELETE FROM carga_contagens;", sql)
+        self.assertIn(f"('{COMPETENCIA}', 'simples', {ESPERADO['simples']})", sql)
+
+    def test_start_and_resume_clear_the_recorded_counts(self):
+        self.assertIn("DELETE FROM carga_contagens;", self.capture("iniciar_carga", COMPETENCIA, ASSINATURA).args[0])
+        self.assertIn("DELETE FROM carga_contagens;", self.capture("registrar_inicio", COMPETENCIA, ASSINATURA).args[0])
+
+    def test_control_tables_include_the_counts(self):
+        self.assertIn("CREATE TABLE IF NOT EXISTS carga_contagens", cb.CONTROL_DDL)
+
+    def test_filling_in_missing_counts_is_one_transaction(self):
+        sql = self.capture("gravar_contagens", COMPETENCIA, dict(ESPERADO)).args[0]
+        self.assertTrue(sql.startswith("BEGIN;") and sql.rstrip().endswith("COMMIT;"))
+        self.assertNotIn("carga_status", sql)
+
+    def test_has_counts_reads_the_competencia(self):
+        with mock.patch.object(self.banco, "_run", return_value="0"):
+            self.assertFalse(self.banco.tem_contagens(COMPETENCIA))
+        with mock.patch.object(self.banco, "_run", return_value="10") as run:
+            self.assertTrue(self.banco.tem_contagens(COMPETENCIA))
+        self.assertIn(f"competencia = '{COMPETENCIA}'", run.call_args.args[0])
 
     def test_start_also_clears_the_discard_counts(self):
         sql = self.capture("iniciar_carga", COMPETENCIA, ASSINATURA).args[0]

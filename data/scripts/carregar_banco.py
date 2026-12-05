@@ -2,7 +2,7 @@
 
 A Receita publica um dump completo por mês, então a carga é uma SUBSTITUIÇÃO: quando chega uma
 competência nova (ou a Receita republica algum arquivo), as tabelas são esvaziadas e carregadas de
-novo. O estado fica no próprio banco (tabelas ``carga_status`` e ``carga_arquivos``):
+novo. O estado fica no próprio banco (tabelas ``carga_status``, ``carga_arquivos`` e ``carga_contagens``):
 
   - mesma competência e mesmos arquivos, carga concluída  -> nada a fazer;
   - mesma competência e mesmos arquivos, carga incompleta -> retoma, pulando os arquivos já carregados;
@@ -23,6 +23,11 @@ paralelo e, no fim, recria tudo: o índice é construído ordenado e a chave est
 Registros órfãos: a Receita publica, raramente, linhas de ``simples`` cujo cnpj_basico não existe em ``empresas``
 (a chave estrangeira as recusaria). Antes de recriar as chaves elas são removidas, logadas e contadas em
 ``carga_descartes``; a conferência com o relatório soma esses descartes, então a carga não diverge.
+
+Contagens: ao concluir (ou adotar) a carga, a quantidade de registros de cada tabela é gravada em ``carga_contagens``,
+na mesma transação que marca a carga como concluída. É o relatório menos os descartados, sem um ``count(*)`` novo. A API
+as lê para informar a situação da base (RF09). Um banco carregado antes desta tabela existir recebe as contagens na
+próxima execução, no caminho "nada a fazer".
 
 Usa o cliente ``psql`` (sem dependências Python). A senha NUNCA vem de argumento: use a variável
 PGPASSWORD ou o arquivo pgpass.conf (Windows: %APPDATA%\\postgresql\\pgpass.conf), formato
@@ -96,6 +101,8 @@ CREATE TABLE IF NOT EXISTS carga_objetos (
     tabela text, nome text, tipo text NOT NULL, ddl text NOT NULL,
     removido boolean NOT NULL DEFAULT false, PRIMARY KEY (tabela, nome));
 CREATE TABLE IF NOT EXISTS carga_descartes (
+    competencia text, tabela text, qtd bigint NOT NULL, PRIMARY KEY (competencia, tabela));
+CREATE TABLE IF NOT EXISTS carga_contagens (
     competencia text, tabela text, qtd bigint NOT NULL, PRIMARY KEY (competencia, tabela));
 """
 
@@ -196,6 +203,7 @@ class Banco:
             f"TRUNCATE {', '.join(LOAD_ORDER)} RESTART IDENTITY;\n"
             "DELETE FROM carga_arquivos;\n"
             "DELETE FROM carga_descartes;\n"
+            "DELETE FROM carga_contagens;\n"
             "DELETE FROM carga_status;\n"
             f"INSERT INTO carga_status (competencia, assinatura, status) VALUES ('{competencia}', '{assinatura}', 'carregando');\n"
             "COMMIT;"
@@ -247,7 +255,7 @@ class Banco:
     def registrar_inicio(self, competencia: str, assinatura: str) -> None:
         """Marca a competência como em carga SEM esvaziar nada (retomada de uma carga manual parcial)."""
         self._run(
-            "BEGIN;\nDELETE FROM carga_status;\n"
+            "BEGIN;\nDELETE FROM carga_status;\nDELETE FROM carga_contagens;\n"
             f"INSERT INTO carga_status (competencia, assinatura, status) VALUES ('{competencia}', '{assinatura}', 'carregando');\n"
             "COMMIT;"
         )
@@ -312,16 +320,36 @@ COMMIT;""")
             settings=RESTORE_SETTINGS,
         )
 
-    def concluir(self, competencia: str) -> None:
-        self._run(f"UPDATE carga_status SET status = 'concluida', concluido_em = now() WHERE competencia = '{competencia}'")
+    @staticmethod
+    def _sql_contagens(competencia: str, contagens: dict[str, int]) -> str:
+        """Substitui as contagens da competência. Só nomes de tabela fixos e inteiros entram no SQL."""
+        valores = ", ".join(f"('{competencia}', '{t}', {int(contagens[t])})" for t in LOAD_ORDER)
+        return (f"DELETE FROM carga_contagens WHERE competencia = '{competencia}';\n"
+                f"INSERT INTO carga_contagens (competencia, tabela, qtd) VALUES {valores};\n")
 
-    def adotar(self, competencia: str, assinatura: str) -> None:
+    def concluir(self, competencia: str, contagens: dict[str, int]) -> None:
+        """Marca a carga como concluída e grava as contagens por tabela, na mesma transação."""
+        self._run(
+            "BEGIN;\n"
+            f"UPDATE carga_status SET status = 'concluida', concluido_em = now() WHERE competencia = '{competencia}';\n"
+            + self._sql_contagens(competencia, contagens) + "COMMIT;"
+        )
+
+    def adotar(self, competencia: str, assinatura: str, contagens: dict[str, int]) -> None:
         """Registra como concluída uma carga feita por fora (contagens já conferidas)."""
         self._run(
-            "BEGIN;\nDELETE FROM carga_status;\n"
+            "BEGIN;\nDELETE FROM carga_status;\nDELETE FROM carga_contagens;\n"
             "INSERT INTO carga_status (competencia, assinatura, status, concluido_em) "
-            f"VALUES ('{competencia}', '{assinatura}', 'concluida', now());\nCOMMIT;"
+            f"VALUES ('{competencia}', '{assinatura}', 'concluida', now());\n"
+            + self._sql_contagens(competencia, contagens) + "COMMIT;"
         )
+
+    def tem_contagens(self, competencia: str) -> bool:
+        return self._run(f"SELECT count(*) FROM carga_contagens WHERE competencia = '{competencia}'") != "0"
+
+    def gravar_contagens(self, competencia: str, contagens: dict[str, int]) -> None:
+        """Grava as contagens de uma carga já concluída que ainda não as tinha (banco anterior a esta tabela)."""
+        self._run("BEGIN;\n" + self._sql_contagens(competencia, contagens) + "COMMIT;")
 
     def analisar(self, tabelas: tuple[str, ...]) -> None:
         self._run(f"ANALYZE {', '.join(tabelas)}")
@@ -405,10 +433,13 @@ def carregar(
     # Os dois casos em que não há nada a carregar valem mesmo que os CSVs já tenham sido apagados para liberar espaço.
     if mesma_carga and not force and atual.status == "concluida":
         log.info("Banco já carregado com a competência %s; nada a fazer.", competencia)
+        if not banco.tem_contagens(competencia):
+            banco.gravar_contagens(competencia, _contagens_finais(banco, competencia, esperado))
+            log.info("Contagens por tabela registradas para a competência %s.", competencia)
         _garantir_indices(banco)
         return "ja_carregada"
     if atual is None and not force and banco.contagens(LOAD_ORDER) == esperado:
-        banco.adotar(competencia, assinatura)
+        banco.adotar(competencia, assinatura, esperado)
         log.info("Banco já tem exatamente os registros da competência %s (carga anterior); registrado como concluído.",
                  competencia)
         _garantir_indices(banco)
@@ -456,9 +487,15 @@ def carregar(
     _restaurar_objetos(banco, competencia)
     _aplicar_indices(banco)  # antes do ANALYZE: as estatísticas estendidas também são calculadas nele
     banco.analisar(LOAD_ORDER)
-    banco.concluir(competencia)
+    banco.concluir(competencia, _contagens_finais(banco, competencia, esperado))
     log.info("Carga da competência %s concluída em %.0f s.", competencia, time.perf_counter() - inicio)
     return "carregada"
+
+
+def _contagens_finais(banco, competencia: str, esperado: dict[str, int]) -> dict[str, int]:
+    """Registros que a competência tem no banco: o do relatório menos os órfãos descartados (RN08.9), sem recontar."""
+    descartados = banco.descartados(competencia)
+    return {t: esperado[t] - descartados.get(t, 0) for t in LOAD_ORDER}
 
 
 def _carregar_em_paralelo(banco, tarefas: list[tuple[str, Path]], competencia: str, jobs: int) -> None:
