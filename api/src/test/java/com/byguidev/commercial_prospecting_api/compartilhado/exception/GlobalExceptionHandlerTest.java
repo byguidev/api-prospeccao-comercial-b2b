@@ -4,6 +4,7 @@ import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -45,6 +46,15 @@ class GlobalExceptionHandlerTest {
         assertEquals(404, problema.getStatus());
         assertEquals("RECURSO_NAO_ENCONTRADO", problema.getProperties().get("codigo"));
         assertEquals("cnpj não encontrado na base", problema.getDetail());
+    }
+
+    @Test
+    void limiteDeExportacaoExcedidoDevolve422ComOLimiteNoDetalhe() {
+        var problema = corpo(handler.limiteExportacaoHandler(new LimiteExportacaoExcedidoException(50000), request));
+
+        assertEquals(HttpStatus.UNPROCESSABLE_CONTENT.value(), problema.getStatus());
+        assertEquals("LIMITE_EXPORTACAO_EXCEDIDO", problema.getProperties().get("codigo"));
+        assertEquals("o resultado passa do limite de exportação de 50000 estabelecimentos; refine os filtros", problema.getDetail());
     }
 
     @Test

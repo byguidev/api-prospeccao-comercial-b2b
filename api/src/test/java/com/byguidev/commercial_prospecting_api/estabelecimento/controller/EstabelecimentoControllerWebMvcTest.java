@@ -1,5 +1,6 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.controller;
 
+import com.byguidev.commercial_prospecting_api.compartilhado.exception.LimiteExportacaoExcedidoException;
 import com.byguidev.commercial_prospecting_api.compartilhado.exception.ParametroInvalidoException;
 import com.byguidev.commercial_prospecting_api.compartilhado.exception.RecursoNaoEncontradoException;
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoRequest;
@@ -33,11 +34,15 @@ import java.util.Map;
 import static org.hamcrest.Matchers.hasKey;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -309,4 +314,61 @@ class EstabelecimentoControllerWebMvcTest {
                 .andExpect(jsonPath("$.erros[?(@.campo == 'cnpj')].mensagem").value("cnpj não encontrado na base"));
     }
 
+    // ---- RF05: exportação em CSV
+
+    @Test
+    void exportacaoDevolveOCsvComOsCabecalhosDeDownload() throws Exception {
+        doAnswer(inv -> {
+            ((java.io.OutputStream) inv.getArgument(1)).write("cnpj\r\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return null;
+        }).when(service).exportarCsv(any(), any());
+
+        mvc.perform(get(URL + "/exportacao"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Content-Type", "text/csv;charset=UTF-8"))
+                .andExpect(header().string("Content-Disposition", "attachment; filename=\"estabelecimentos.csv\""))
+                .andExpect(content().string("cnpj\r\n"));
+    }
+
+    @Test
+    void exportacaoUsaOsMesmosFiltrosDaBuscaESoAtivosPorPadrao() throws Exception {
+        mvc.perform(get(URL + "/exportacao").param("uf", " sp ").param("cnaeFiscalPrincipal", "6201501"))
+                .andExpect(status().isOk());
+
+        var captor = ArgumentCaptor.forClass(EstabelecimentoFiltroRequest.class);
+        verify(service).exportarCsv(captor.capture(), any());
+        assertEquals("SP", captor.getValue().uf());
+        assertEquals("6201501", captor.getValue().cnaeFiscalPrincipal());
+        assertEquals(SituacaoCadastral.ATIVA, captor.getValue().situacaoCadastral());
+    }
+
+    @Test
+    void exportacaoNaoEhConfundidaComAConsultaPorCnpj() throws Exception {
+        mvc.perform(get(URL + "/exportacao")).andExpect(status().isOk());
+
+        verify(service, never()).consultarPorCnpj(any());
+        verify(service, never()).buscarEstabelecimentos(any(), any());
+    }
+
+    @Test
+    void exportacaoAcimaDoLimiteDevolve422EmJsonSemGerarArquivo() throws Exception {
+        doThrow(new LimiteExportacaoExcedidoException(50000)).when(service).verificarLimiteExportacao(any());
+
+        mvc.perform(get(URL + "/exportacao").header("Accept", "text/csv"))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(header().string("Content-Type", org.hamcrest.Matchers.startsWith("application/problem+json")))
+                .andExpect(jsonPath("$.codigo").value("LIMITE_EXPORTACAO_EXCEDIDO"))
+                .andExpect(jsonPath("$.detail").value(org.hamcrest.Matchers.containsString("50000")));
+
+        verify(service, never()).exportarCsv(any(), any());
+    }
+
+    @Test
+    void exportacaoComFiltroInvalidoDevolve400EmJsonSemTocarNoBanco() throws Exception {
+        mvc.perform(get(URL + "/exportacao").param("uf", "XX").header("Accept", "text/csv"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.erros[?(@.campo == 'uf')].mensagem").value("uf inexistente"));
+
+        verifyNoInteractions(service);
+    }
 }

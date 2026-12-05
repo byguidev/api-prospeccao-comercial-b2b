@@ -1,5 +1,6 @@
 package com.byguidev.commercial_prospecting_api.estabelecimento.service;
 
+import com.byguidev.commercial_prospecting_api.compartilhado.exception.LimiteExportacaoExcedidoException;
 import com.byguidev.commercial_prospecting_api.compartilhado.exception.ParametroInvalidoException;
 import com.byguidev.commercial_prospecting_api.compartilhado.exception.RecursoNaoEncontradoException;
 import com.byguidev.commercial_prospecting_api.compartilhado.paginacao.PaginacaoProperties;
@@ -9,10 +10,12 @@ import com.byguidev.commercial_prospecting_api.dominio.model.Cnae;
 import com.byguidev.commercial_prospecting_api.dominio.model.Motivo;
 import com.byguidev.commercial_prospecting_api.dominio.model.Municipio;
 import com.byguidev.commercial_prospecting_api.dominio.model.Pais;
+import com.byguidev.commercial_prospecting_api.dominio.model.constant.TabelaDominio;
 import com.byguidev.commercial_prospecting_api.dominio.repository.CnaeRepository;
 import com.byguidev.commercial_prospecting_api.dominio.repository.MotivoRepository;
 import com.byguidev.commercial_prospecting_api.dominio.repository.MunicipioRepository;
 import com.byguidev.commercial_prospecting_api.dominio.repository.PaisRepository;
+import com.byguidev.commercial_prospecting_api.dominio.service.CacheDominios;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoFiltroRequest;
 import com.byguidev.commercial_prospecting_api.estabelecimento.dto.EstabelecimentoResponseDTO;
 import com.byguidev.commercial_prospecting_api.estabelecimento.model.Estabelecimento;
@@ -34,7 +37,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor.SpecificationFluentQuery;
 
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
@@ -43,6 +49,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -67,6 +76,9 @@ class EstabelecimentoServiceTest {
     PaisRepository paisRepository;
 
     @Mock
+    CacheDominios cacheDominios;
+
+    @Mock
     SpecificationFluentQuery<Estabelecimento> consulta;
 
     EstabelecimentoService service;
@@ -75,7 +87,7 @@ class EstabelecimentoServiceTest {
     @SuppressWarnings({"unchecked", "rawtypes"})
     void setUp() {
         service = new EstabelecimentoService(repository, cnaeRepository, motivoRepository, municipioRepository,
-                paisRepository, new PaginacaoProperties(20, 100));
+                paisRepository, new PaginacaoProperties(20, 100), new ExportacaoProperties(3), cacheDominios);
         // o repositório entrega a consulta fluente ao lambda do service, que pede a fatia.
         // lenient: os testes da consulta por cnpj não passam pelo findBy
         lenient().when(repository.findBy(any(Specification.class), any(Function.class)))
@@ -296,5 +308,91 @@ class EstabelecimentoServiceTest {
 
         assertEquals(new CodigoDescricao("6201501", "DESENVOLVIMENTO"), dto.cnaeFiscalPrincipal());
         assertEquals(new CodigoDescricao("7107", "SAO PAULO"), dto.endereco().municipio());
+    }
+
+    // ---- RF05: exportação em CSV
+
+    @Test
+    void exportacaoDentroDoLimiteNaoLanca() {
+        when(repository.excedeLimite(any(), eq(3))).thenReturn(false);
+
+        service.verificarLimiteExportacao(semFiltros());
+
+        verify(repository).excedeLimite(any(), eq(3));
+    }
+
+    @Test
+    void exportacaoAcimaDoLimiteLancaComOLimiteConfigurado() {
+        when(repository.excedeLimite(any(), eq(3))).thenReturn(true);
+
+        var erro = assertThrows(LimiteExportacaoExcedidoException.class, () -> service.verificarLimiteExportacao(semFiltros()));
+
+        assertEquals(3, erro.getLimite());
+        assertTrue(erro.getMessage().contains("3"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private void repositorioEntrega(Estabelecimento... estabelecimentos) {
+        doAnswer(inv -> {
+            ((java.util.function.Consumer<List<Estabelecimento>>) inv.getArgument(3)).accept(List.of(estabelecimentos));
+            return null;
+        }).when(repository).paraCadaLote(any(), any(), anyInt(), any());
+    }
+
+    private String exportar() throws Exception {
+        var saida = new ByteArrayOutputStream();
+        service.exportarCsv(semFiltros(), saida);
+        return saida.toString(StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void csvComecaComBomECabecalhoEUmaLinhaPorEstabelecimento() throws Exception {
+        var segundo = estabelecimentoEm("7107");
+        segundo.setId(new EstabelecimentoId("12345678", "0002", "76"));
+        repositorioEntrega(estabelecimentoEm("7107"), segundo);
+
+        String csv = exportar();
+
+        assertTrue(csv.startsWith("\uFEFFcnpj;cnpj_basico;"));
+        String[] linhas = csv.split("\r\n");
+        assertEquals(3, linhas.length);
+        assertTrue(linhas[1].startsWith("12345678000195;12345678;"));
+        assertTrue(linhas[2].startsWith("12345678000276;12345678;"));
+    }
+
+    @Test
+    void csvUsaAsDescricoesDoCacheDeDominios() throws Exception {
+        when(cacheDominios.descricoes(TabelaDominio.MUNICIPIOS)).thenReturn(Map.of("7107", "SAO PAULO"));
+        when(cacheDominios.descricoes(TabelaDominio.CNAES)).thenReturn(Map.of("6201501", "DESENVOLVIMENTO"));
+        when(cacheDominios.descricoes(TabelaDominio.MOTIVOS)).thenReturn(Map.of());
+        when(cacheDominios.descricoes(TabelaDominio.PAISES)).thenReturn(Map.of());
+        repositorioEntrega(estabelecimentoComCodigos("6201501", "6202300", null, "7107", null));
+
+        String linha = exportar().split("\r\n")[1];
+
+        assertTrue(linha.contains(";6201501;DESENVOLVIMENTO;6202300;"));
+        assertTrue(linha.contains(";7107;SAO PAULO;"));
+        verifyNoInteractions(cnaeRepository, motivoRepository, municipioRepository, paisRepository);
+    }
+
+    @Test
+    void semResultadoOCsvTemSoOCabecalho() throws Exception {
+        repositorioEntrega();
+
+        String[] linhas = exportar().split("\r\n");
+
+        assertEquals(1, linhas.length);
+    }
+
+    @Test
+    void csvUsaAMesmaOrdemDaBuscaELotes() throws Exception {
+        repositorioEntrega();
+
+        exportar();
+
+        ArgumentCaptor<Sort> ordem = ArgumentCaptor.forClass(Sort.class);
+        verify(repository).paraCadaLote(any(), ordem.capture(), eq(1000), any());
+        assertEquals(List.of("id.cnpjBasico", "id.cnpjOrdem", "id.cnpjDv"),
+                ordem.getValue().stream().map(Sort.Order::getProperty).toList());
     }
 }

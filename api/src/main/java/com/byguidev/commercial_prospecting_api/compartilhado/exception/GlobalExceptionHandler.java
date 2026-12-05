@@ -65,6 +65,12 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return comCampo(CodigoErro.RECURSO_NAO_ENCONTRADO, e.getMessage(), e.getCampo(), e.getMessage(), request);
     }
 
+    @ExceptionHandler(LimiteExportacaoExcedidoException.class)
+    public ResponseEntity<Object> limiteExportacaoHandler(LimiteExportacaoExcedidoException e, HttpServletRequest request) {
+        CodigoErro codigo = CodigoErro.LIMITE_EXPORTACAO_EXCEDIDO;
+        return Problemas.resposta(Problemas.corpo(codigo, codigo.getStatus(), e.getMessage(), null), request.getRequestURI());
+    }
+
     // o Tomcat lança ao ler a query string quando um parâmetro não decodifica (um '%' solto, por exemplo) ou quando há
     // mais parâmetros do que ele aceita. é erro de quem chamou. a mensagem do Tomcat traz o nome e o valor do parâmetro,
     // possivelmente corrompidos: não vai para a resposta
