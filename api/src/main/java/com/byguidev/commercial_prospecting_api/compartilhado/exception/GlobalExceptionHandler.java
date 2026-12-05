@@ -3,6 +3,7 @@ package com.byguidev.commercial_prospecting_api.compartilhado.exception;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpHeaders;
@@ -62,6 +63,17 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(RecursoNaoEncontradoException.class)
     public ResponseEntity<Object> naoEncontradoHandler(RecursoNaoEncontradoException e, HttpServletRequest request) {
         return comCampo(CodigoErro.RECURSO_NAO_ENCONTRADO, e.getMessage(), e.getCampo(), e.getMessage(), request);
+    }
+
+    // o Tomcat lança ao ler a query string quando um parâmetro não decodifica (um '%' solto, por exemplo) ou quando há
+    // mais parâmetros do que ele aceita. é erro de quem chamou. a mensagem do Tomcat traz o nome e o valor do parâmetro,
+    // possivelmente corrompidos: não vai para a resposta
+    @ExceptionHandler(InvalidParameterException.class)
+    public ResponseEntity<Object> parametrosMalformadosHandler(InvalidParameterException e, HttpServletRequest request) {
+        CodigoErro codigo = CodigoErro.PARAMETRO_INVALIDO;
+        String detalhe = "A query string tem um parâmetro malformado (por exemplo, um '%' sem os dois dígitos "
+                + "hexadecimais que deveriam segui-lo) ou mais parâmetros do que o servidor aceita.";
+        return Problemas.resposta(Problemas.corpo(codigo, codigo.getStatus(), detalhe, null), request.getRequestURI());
     }
 
     // banco fora do ar ou sem conexão livre: 503, porque tentar de novo pode dar certo

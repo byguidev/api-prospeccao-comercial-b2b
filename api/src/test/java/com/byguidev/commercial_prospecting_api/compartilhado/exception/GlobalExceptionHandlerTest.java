@@ -1,5 +1,6 @@
 package com.byguidev.commercial_prospecting_api.compartilhado.exception;
 
+import org.apache.tomcat.util.http.InvalidParameterException;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -54,6 +55,17 @@ class GlobalExceptionHandlerTest {
         assertEquals(503, problema.getStatus());
         assertEquals("BANCO_INDISPONIVEL", problema.getProperties().get("codigo"));
         assertFalse(problema.getDetail().contains("5432"));
+    }
+
+    @Test
+    void parametroMalformadoDoTomcatDevolve400SemOTextoDele() {
+        var problema = corpo(handler.parametrosMalformadosHandler(
+                new InvalidParameterException("Character decoding failed. Parameter [uf] with value [%] has been ignored."), request));
+
+        assertEquals(400, problema.getStatus());
+        assertEquals("PARAMETRO_INVALIDO", problema.getProperties().get("codigo"));
+        assertFalse(problema.getDetail().contains("Character decoding"));
+        assertFalse(problema.getDetail().contains("[uf]"));
     }
 
     @Test
