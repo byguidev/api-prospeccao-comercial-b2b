@@ -3,6 +3,7 @@ package com.byguidev.commercial_prospecting_api;
 import com.byguidev.commercial_prospecting_api.dominio.service.DominioService;
 import com.byguidev.commercial_prospecting_api.empresa.service.EmpresaService;
 import com.byguidev.commercial_prospecting_api.estabelecimento.service.EstabelecimentoService;
+import com.byguidev.commercial_prospecting_api.situacao.service.SituacaoService;
 import com.byguidev.commercial_prospecting_api.socio.service.SocioService;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -33,6 +34,9 @@ class RotasRemovidasWebMvcTest {
 
     @MockitoBean
     DominioService dominioService;
+
+    @MockitoBean
+    SituacaoService situacaoService;
 
     // /empresas listava a tabela inteira sem paginação e /socios/{cnpj} virou /empresas/{cnpjBasico}/socios
     @ParameterizedTest
